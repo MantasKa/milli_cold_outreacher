@@ -2,13 +2,14 @@
 AI Pydantic Schemas
 Data validation schemas for AI operations
 """
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, validator, ConfigDict
 from typing import Dict, List, Any, Optional, Union
 from datetime import datetime
 from enum import Enum
 
 class ModelType(str, Enum):
     """Available model types"""
+    GPT5 = "gpt-5"
     GPT4 = "gpt-4"
     GPT35 = "gpt-3.5-turbo"
     CLAUDE_3_SONNET = "claude-3-sonnet-20240229"
@@ -21,6 +22,8 @@ class TaskType(str, Enum):
     LEAD_FILTERING = "lead_filtering"
     ENGAGEMENT_SCORING = "engagement_scoring"
     INTENT_SCORING = "intent_scoring"
+    LEAD_DISCOVERY = "lead_discovery"
+    LEAD_VALIDATION = "lead_validation"
 
 class WorkflowStatus(str, Enum):
     """Workflow status values"""
@@ -101,6 +104,8 @@ class DecisionMakers(BaseModel):
 
 class ICPProfile(BaseModel):
     """ICP Profile schema"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     target_demographics: Optional[TargetDemographics] = None
     psychographics: Optional[Psychographics] = None
     behavioral_patterns: Optional[BehavioralPatterns] = None
@@ -192,6 +197,8 @@ class WorkflowResult(BaseModel):
 
 class ICPGenerationResult(WorkflowResult):
     """ICP generation result schema"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     icp_profile: ICPProfile
     quality_score: Optional[ScoringResult] = None
     validation_result: Optional[ValidationResult] = None
@@ -213,6 +220,8 @@ class BatchProcessingResult(WorkflowResult):
 
 class ModelAnalytics(BaseModel):
     """Model analytics schema"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     total_requests: int = Field(..., ge=0)
     success_rate: float = Field(..., ge=0, le=1)
     average_response_time: float = Field(..., ge=0)
@@ -233,6 +242,8 @@ class PerformanceInsights(BaseModel):
 
 class LearningAnalytics(BaseModel):
     """Learning analytics schema"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     total_performance_records: int = Field(..., ge=0)
     total_learning_events: int = Field(..., ge=0)
     task_types: List[str] = Field(default_factory=list)
@@ -264,6 +275,8 @@ class ContextEnhancement(BaseModel):
 
 class FeatureImportance(BaseModel):
     """Feature importance schema"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     task_type: str = Field(..., max_length=50)
     model_name: str = Field(..., max_length=100)
     feature_names: List[str] = Field(..., max_items=100)
@@ -275,6 +288,8 @@ class FeatureImportance(BaseModel):
 
 class CostTracking(BaseModel):
     """Cost tracking schema"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     model_name: str = Field(..., max_length=100)
     task_type: str = Field(..., max_length=50)
     tokens_used: int = Field(..., ge=0)
@@ -301,3 +316,130 @@ class SuccessResponse(BaseModel):
     message: str = Field(..., max_length=500)
     data: Optional[Dict[str, Any]] = None
     timestamp: datetime = Field(default_factory=datetime.now)
+
+# Lead Discovery Schemas
+
+class LeadSearchParameters(BaseModel):
+    """Lead search parameters schema"""
+    max_leads: int = Field(default=100, ge=1, le=1000)
+    search_depth: str = Field(default="medium", pattern="^(shallow|medium|deep)$")
+    sources: List[str] = Field(default=["web", "social"], max_items=10)
+    validation_threshold: float = Field(default=0.7, ge=0, le=1)
+    industry_focus: Optional[str] = Field(None, max_length=100)
+    location_focus: Optional[str] = Field(None, max_length=255)
+    company_size_focus: Optional[str] = Field(None, max_length=50)
+    technology_focus: Optional[List[str]] = Field(None, max_items=10)
+    pain_point_focus: Optional[List[str]] = Field(None, max_items=10)
+
+class LeadDiscoveryResult(WorkflowResult):
+    """Lead discovery result schema"""
+    discovered_leads: List[Dict[str, Any]] = Field(..., max_items=10000)
+    search_strategies: List[Dict[str, Any]] = Field(default_factory=list)
+    sources_used: List[str] = Field(default_factory=list)
+    total_leads_found: int = Field(..., ge=0)
+    high_quality_leads: int = Field(..., ge=0)
+    validation_metrics: Optional[Dict[str, Any]] = None
+    discovery_time: Optional[float] = Field(None, ge=0)
+    quality_distribution: Optional[Dict[str, int]] = None
+
+class LeadValidationResult(WorkflowResult):
+    """Lead validation result schema"""
+    validated_leads: List[Dict[str, Any]] = Field(..., max_items=10000)
+    validation_metrics: Dict[str, Any] = Field(default_factory=dict)
+    quality_distribution: Dict[str, int] = Field(default_factory=dict)
+    validation_issues: List[str] = Field(default_factory=list)
+    validation_suggestions: List[str] = Field(default_factory=list)
+    average_validation_score: Optional[float] = Field(None, ge=0, le=1)
+
+class DiscoverySession(BaseModel):
+    """Discovery session schema"""
+    session_id: str = Field(..., max_length=100)
+    icp_profile_id: int = Field(..., ge=1)
+    search_parameters: LeadSearchParameters
+    status: str = Field(..., max_length=20)
+    created_at: datetime = Field(default_factory=datetime.now)
+    completed_at: Optional[datetime] = None
+    leads_discovered: int = Field(default=0, ge=0)
+    leads_validated: int = Field(default=0, ge=0)
+    prompts_generated: Optional[Dict[str, List[str]]] = None
+    search_strategies: Optional[List[Dict[str, Any]]] = None
+    metrics: Optional[Dict[str, Any]] = None
+
+class DiscoveredLead(BaseModel):
+    """Discovered lead schema"""
+    company_name: str = Field(..., min_length=1, max_length=255)
+    industry: Optional[str] = Field(None, max_length=100)
+    company_size: Optional[str] = Field(None, max_length=50)
+    location: Optional[str] = Field(None, max_length=255)
+    website: Optional[str] = Field(None, max_length=255)
+    description: Optional[str] = Field(None, max_length=2000)
+    source: str = Field(..., max_length=100)
+    search_query: Optional[str] = Field(None, max_length=500)
+    validation_score: Optional[float] = Field(None, ge=0, le=1)
+    is_validated: bool = Field(default=False)
+    contact_info: Optional[Dict[str, Any]] = None
+    social_links: Optional[Dict[str, str]] = None
+    industry_keywords: Optional[List[str]] = None
+    discovered_at: datetime = Field(default_factory=datetime.now)
+    validation_timestamp: Optional[datetime] = None
+    validation_metadata: Optional[Dict[str, Any]] = None
+
+class SearchStrategy(BaseModel):
+    """Search strategy schema"""
+    name: str = Field(..., max_length=100)
+    strategy_type: str = Field(..., max_length=50)
+    queries: List[str] = Field(..., max_items=50)
+    expected_results: Optional[int] = Field(None, ge=0)
+    success_criteria: Optional[str] = Field(None, max_length=500)
+    parameters: Optional[Dict[str, Any]] = None
+    results_count: int = Field(default=0, ge=0)
+    success_rate: float = Field(default=0.0, ge=0, le=1)
+
+class DataSource(BaseModel):
+    """Data source schema"""
+    name: str = Field(..., max_length=100)
+    type: str = Field(..., max_length=50)
+    is_active: bool = Field(default=True)
+    last_used: Optional[datetime] = None
+    configuration: Optional[Dict[str, Any]] = None
+    created_at: datetime = Field(default_factory=datetime.now)
+
+class LeadDiscoveryMetrics(BaseModel):
+    """Lead discovery metrics schema"""
+    session_id: int = Field(..., ge=1)
+    metric_name: str = Field(..., max_length=100)
+    metric_value: Optional[float] = Field(None)
+    metric_data: Optional[Dict[str, Any]] = None
+    recorded_at: datetime = Field(default_factory=datetime.now)
+
+class WebSearchResult(BaseModel):
+    """Web search result schema"""
+    title: str = Field(..., max_length=500)
+    url: str = Field(..., max_length=1000)
+    snippet: Optional[str] = Field(None, max_length=2000)
+    domain: Optional[str] = Field(None, max_length=255)
+    source: str = Field(..., max_length=50)
+    scraped_at: datetime = Field(default_factory=datetime.now)
+    relevance_score: Optional[float] = Field(None, ge=0, le=1)
+
+class SocialMediaProfile(BaseModel):
+    """Social media profile schema"""
+    platform: str = Field(..., max_length=50)
+    company_name: str = Field(..., max_length=255)
+    profile_url: Optional[str] = Field(None, max_length=1000)
+    bio: Optional[str] = Field(None, max_length=2000)
+    followers: Optional[int] = Field(None, ge=0)
+    following: Optional[int] = Field(None, ge=0)
+    location: Optional[str] = Field(None, max_length=255)
+    website: Optional[str] = Field(None, max_length=1000)
+    recent_posts: Optional[List[Dict[str, Any]]] = None
+    scraped_at: datetime = Field(default_factory=datetime.now)
+
+class LeadEnrichmentData(BaseModel):
+    """Lead enrichment data schema"""
+    company_name: str = Field(..., max_length=255)
+    enriched_data: Dict[str, Any]
+    enrichment_source: str = Field(..., max_length=100)
+    enrichment_timestamp: datetime = Field(default_factory=datetime.now)
+    confidence_score: Optional[float] = Field(None, ge=0, le=1)
+    quality_indicators: Optional[Dict[str, bool]] = None

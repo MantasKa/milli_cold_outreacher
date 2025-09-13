@@ -27,6 +27,15 @@ class AdvancedICPGenerationAgent:
         self.redis_client = redis.Redis.from_url(settings.REDIS_URL)
         self.encoding = tiktoken.get_encoding("cl100k_base")
         
+        # Models that don't support custom temperature parameters
+        self.no_temperature_models = {
+            "gpt-5", "o3-mini", "o3", "o1-preview", "o1-mini"
+        }
+    
+    def _supports_temperature(self, model: str) -> bool:
+        """Check if the model supports custom temperature parameters"""
+        return model.lower() not in self.no_temperature_models
+        
     async def generate_icp(self, company_info: Dict[str, Any]) -> Dict[str, Any]:
         """
         Generate an ICP profile for a company using multiple AI models
@@ -63,20 +72,32 @@ class AdvancedICPGenerationAgent:
             raise
     
     async def _generate_with_primary_model(self, company_info: Dict[str, Any]) -> Dict[str, Any]:
-        """Generate ICP using the primary model (GPT-4)"""
+        """Generate ICP using the primary model"""
         try:
             prompt = self._build_icp_prompt(company_info)
+            model = settings.DEFAULT_MODEL
+            
+            # Prepare API call parameters
+            api_params = {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_completion_tokens": settings.MAX_TOKENS
+            }
+            
+            # Only add temperature if the model supports it
+            if self._supports_temperature(model):
+                api_params["temperature"] = settings.TEMPERATURE
+                logger.info(f"Using temperature {settings.TEMPERATURE} for model {model}")
+            else:
+                logger.info(f"Model {model} does not support custom temperature, using default")
             
             response = await asyncio.to_thread(
                 self.openai_client.chat.completions.create,
-                model=settings.DEFAULT_MODEL,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=settings.MAX_TOKENS,
-                temperature=settings.TEMPERATURE
+                **api_params
             )
             
             result = response.choices[0].message.content
-            return self._parse_icp_result(result, "gpt-4")
+            return self._parse_icp_result(result, model)
             
         except Exception as e:
             logger.error(f"Error with primary model: {str(e)}")
@@ -86,13 +107,25 @@ class AdvancedICPGenerationAgent:
         """Validate ICP using secondary model (Claude)"""
         try:
             validation_prompt = self._build_validation_prompt(icp_result)
+            model = settings.FALLBACK_MODEL
+            
+            # Prepare API call parameters
+            api_params = {
+                "model": model,
+                "max_tokens": settings.MAX_TOKENS,
+                "messages": [{"role": "user", "content": validation_prompt}]
+            }
+            
+            # Only add temperature if the model supports it
+            if self._supports_temperature(model):
+                api_params["temperature"] = settings.TEMPERATURE
+                logger.info(f"Using temperature {settings.TEMPERATURE} for validation model {model}")
+            else:
+                logger.info(f"Validation model {model} does not support custom temperature, using default")
             
             response = await asyncio.to_thread(
                 self.anthropic_client.messages.create,
-                model=settings.FALLBACK_MODEL,
-                max_tokens=settings.MAX_TOKENS,
-                temperature=settings.TEMPERATURE,
-                messages=[{"role": "user", "content": validation_prompt}]
+                **api_params
             )
             
             result = response.content[0].text

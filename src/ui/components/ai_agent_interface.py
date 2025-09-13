@@ -21,6 +21,22 @@ from core.advanced_icp_agent import AdvancedICPGenerationAgent
 from core.lead_filtering_agent import IntelligentLeadFilteringAgent
 from core.multi_model_manager import MultiModelManager
 
+def run_async(coro):
+    """Helper function to run async code in Streamlit"""
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # If we're already in an event loop, create a task
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(asyncio.run, coro)
+                return future.result()
+        else:
+            return asyncio.run(coro)
+    except RuntimeError:
+        # Fallback to asyncio.run
+        return asyncio.run(coro)
+
 class AIAgentInterface:
     """AI Agent Interface for Streamlit"""
     
@@ -32,12 +48,6 @@ class AIAgentInterface:
     
     def render_interface(self):
         """Render the main AI agent interface"""
-        st.set_page_config(
-            page_title="MilliOutreacher AI Agent",
-            page_icon="🤖",
-            layout="wide"
-        )
-        
         st.title("🤖 MilliOutreacher AI Agent")
         st.markdown("Advanced AI-powered lead generation and ICP analysis")
         
@@ -132,20 +142,42 @@ class AIAgentInterface:
                     "include_validation": include_validation
                 }
                 
-                # Generate ICP
-                with st.spinner("Generating ICP..."):
-                    try:
-                        result = asyncio.run(self.orchestrator.generate_icp_workflow(company_info, requirements))
-                        
-                        if result.get("status") == "failed":
-                            st.error(f"ICP generation failed: {result.get('error')}")
-                            return
-                        
-                        # Display results
-                        self._display_icp_results(result)
-                        
-                    except Exception as e:
-                        st.error(f"Error generating ICP: {str(e)}")
+                # Store data in session state for display outside form
+                st.session_state['icp_generation_data'] = {
+                    'company_info': company_info,
+                    'requirements': requirements
+                }
+        
+        # Generate ICP (outside form)
+        if 'icp_generation_data' in st.session_state:
+            data = st.session_state['icp_generation_data']
+            company_info = data['company_info']
+            requirements = data['requirements']
+            
+            # Generate ICP
+            with st.spinner("Generating ICP..."):
+                try:
+                    result = run_async(self.orchestrator.generate_icp_workflow(company_info, requirements))
+                    
+                    if result.get("status") == "failed":
+                        st.error(f"ICP generation failed: {result.get('error')}")
+                        # Clear session state on error
+                        if 'icp_generation_data' in st.session_state:
+                            del st.session_state['icp_generation_data']
+                        return
+                    
+                    # Display results
+                    self._display_icp_results(result)
+                    
+                    # Clear session state after successful generation
+                    if 'icp_generation_data' in st.session_state:
+                        del st.session_state['icp_generation_data']
+                    
+                except Exception as e:
+                    st.error(f"Error generating ICP: {str(e)}")
+                    # Clear session state on error
+                    if 'icp_generation_data' in st.session_state:
+                        del st.session_state['icp_generation_data']
     
     def _display_icp_results(self, result: Dict[str, Any]):
         """Display ICP generation results"""
@@ -227,30 +259,52 @@ class AIAgentInterface:
                         for suggestion in validation_result['suggestions']:
                             st.write(f"• {suggestion}")
         
-        # Download options
-        st.subheader("Download Results")
-        col1, col2 = st.columns(2)
+        # Display Results in Text Format
+        st.subheader("📄 Results Summary")
         
-        with col1:
-            if st.button("Download as JSON"):
-                json_str = json.dumps(result, indent=2)
-                st.download_button(
-                    label="Download JSON",
-                    data=json_str,
-                    file_name=f"icp_{result.get('workflow_id', 'unknown')}.json",
-                    mime="application/json"
-                )
+        # Display JSON format
+        with st.expander("📋 Complete Results (JSON Format)", expanded=False):
+            json_str = json.dumps(result, indent=2)
+            st.code(json_str, language="json")
+            
+            # Copy to clipboard button
+            if st.button("📋 Copy JSON to Clipboard"):
+                st.write("JSON copied! You can paste it into a text editor and save as .json file.")
         
-        with col2:
-            if st.button("Download as CSV"):
-                # Convert to CSV format
-                csv_data = self._convert_icp_to_csv(icp_profile)
-                st.download_button(
-                    label="Download CSV",
-                    data=csv_data,
-                    file_name=f"icp_{result.get('workflow_id', 'unknown')}.csv",
-                    mime="text/csv"
-                )
+        # Display CSV format
+        with st.expander("📊 Results (CSV Format)", expanded=False):
+            csv_data = self._convert_icp_to_csv(icp_profile)
+            st.code(csv_data, language="text")
+            
+            # Copy to clipboard button
+            if st.button("📋 Copy CSV to Clipboard"):
+                st.write("CSV copied! You can paste it into a spreadsheet and save as .csv file.")
+        
+        # Display formatted summary
+        with st.expander("📝 Formatted Summary", expanded=True):
+            st.markdown("### ICP Profile Summary")
+            st.write(f"**Workflow ID:** {result.get('workflow_id', 'Unknown')}")
+            st.write(f"**Model Used:** {result.get('model_used', 'Unknown')}")
+            st.write(f"**Generated At:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            
+            if quality_score:
+                st.write(f"**Quality Score:** {quality_score.get('quality_score', 0):.2f}")
+                st.write(f"**Confidence:** {quality_score.get('confidence', 0):.2f}")
+            
+            st.markdown("### Key ICP Details")
+            for section_name, section_key in sections:
+                if section_key in icp_profile:
+                    st.write(f"**{section_name}:**")
+                    section_data = icp_profile[section_key]
+                    if isinstance(section_data, dict):
+                        for key, value in section_data.items():
+                            st.write(f"  • {key.replace('_', ' ').title()}: {value}")
+                    elif isinstance(section_data, list):
+                        for item in section_data:
+                            st.write(f"  • {item}")
+                    else:
+                        st.write(f"  {section_data}")
+                    st.write("")
     
     def _render_lead_filtering_page(self):
         """Render lead filtering page"""
@@ -366,7 +420,7 @@ class AIAgentInterface:
                 if st.button("Filter Leads", type="primary"):
                     with st.spinner("Filtering leads..."):
                         try:
-                            result = asyncio.run(self.orchestrator.filter_leads_workflow(leads, icp_profile))
+                            result = run_async(self.orchestrator.filter_leads_workflow(leads, icp_profile))
                             
                             if result.get("status") == "failed":
                                 st.error(f"Lead filtering failed: {result.get('error')}")
@@ -461,27 +515,51 @@ class AIAgentInterface:
             # Display table
             st.dataframe(df, use_container_width=True)
             
-            # Download options
-            st.subheader("Download Results")
-            col1, col2 = st.columns(2)
+            # Display Results in Text Format
+            st.subheader("📄 Results Summary")
             
-            with col1:
+            # Display CSV format
+            with st.expander("📊 Results (CSV Format)", expanded=False):
                 csv = df.to_csv(index=False)
-                st.download_button(
-                    label="Download as CSV",
-                    data=csv,
-                    file_name=f"filtered_leads_{result.get('workflow_id', 'unknown')}.csv",
-                    mime="text/csv"
-                )
+                st.code(csv, language="text")
+                
+                # Copy to clipboard button
+                if st.button("📋 Copy CSV to Clipboard"):
+                    st.write("CSV copied! You can paste it into a spreadsheet and save as .csv file.")
             
-            with col2:
+            # Display JSON format
+            with st.expander("📋 Complete Results (JSON Format)", expanded=False):
                 json_str = json.dumps(filtered_leads, indent=2)
-                st.download_button(
-                    label="Download as JSON",
-                    data=json_str,
-                    file_name=f"filtered_leads_{result.get('workflow_id', 'unknown')}.json",
-                    mime="application/json"
-                )
+                st.code(json_str, language="json")
+                
+                # Copy to clipboard button
+                if st.button("📋 Copy JSON to Clipboard"):
+                    st.write("JSON copied! You can paste it into a text editor and save as .json file.")
+            
+            # Display formatted summary
+            with st.expander("📝 Formatted Summary", expanded=True):
+                st.markdown("### Lead Filtering Summary")
+                st.write(f"**Workflow ID:** {result.get('workflow_id', 'Unknown')}")
+                st.write(f"**Total Leads Processed:** {len(leads) if 'leads' in locals() else 'Unknown'}")
+                st.write(f"**Filtered Leads:** {len(filtered_leads)}")
+                st.write(f"**Filter Rate:** {len(filtered_leads) / max(len(leads) if 'leads' in locals() else 1, 1):.1%}")
+                st.write(f"**Generated At:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+                
+                if insights:
+                    st.write(f"**Average Score:** {insights.get('average_score', 0):.2f}")
+                    st.write(f"**High Quality Leads:** {insights.get('high_quality_leads', 0)}")
+                    st.write(f"**Medium Quality Leads:** {insights.get('medium_quality_leads', 0)}")
+                
+                st.markdown("### Top Filtered Leads")
+                for i, lead in enumerate(filtered_leads[:10]):  # Show top 10
+                    st.write(f"**{i+1}. {lead.get('company_name', 'Unknown Company')}**")
+                    st.write(f"   • Industry: {lead.get('industry', 'Unknown')}")
+                    st.write(f"   • Size: {lead.get('company_size', 'Unknown')}")
+                    st.write(f"   • Location: {lead.get('location', 'Unknown')}")
+                    st.write(f"   • AI Score: {lead.get('ai_score', 0):.2f}")
+                    if 'adaptive_score' in lead:
+                        st.write(f"   • Confidence: {lead['adaptive_score'].get('confidence', 0):.2f}")
+                    st.write("")
     
     def _render_batch_processing_page(self):
         """Render batch processing page"""
@@ -544,7 +622,7 @@ class AIAgentInterface:
                     
                     with st.spinner("Processing batch..."):
                         try:
-                            result = asyncio.run(self.orchestrator.batch_icp_generation(companies, requirements))
+                            result = run_async(self.orchestrator.batch_icp_generation(companies, requirements))
                             
                             if result.get("status") == "failed":
                                 st.error(f"Batch processing failed: {result.get('error')}")
@@ -617,7 +695,7 @@ class AIAgentInterface:
         # Get analytics data
         with st.spinner("Loading analytics..."):
             try:
-                analytics = asyncio.run(self.orchestrator.get_performance_metrics())
+                analytics = run_async(self.orchestrator.get_performance_metrics())
                 
                 # Overall metrics
                 st.subheader("Overall Performance")

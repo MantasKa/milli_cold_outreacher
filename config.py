@@ -32,5 +32,17 @@ class Settings:
     CACHE_TTL = int(os.getenv("CACHE_TTL", "3600"))
     REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "30"))
     MAX_RETRIES = int(os.getenv("MAX_RETRIES", "3"))
+    
+    # Lead Discovery Settings
+    GPT5_MODEL_NAME = "gpt-5"
+    LEAD_DISCOVERY_ENABLED = os.getenv("LEAD_DISCOVERY_ENABLED", "True").lower() == "true"
+    MAX_LEADS_PER_SESSION = int(os.getenv("MAX_LEADS_PER_SESSION", "1000"))
+    LEAD_VALIDATION_THRESHOLD = float(os.getenv("LEAD_VALIDATION_THRESHOLD", "0.7"))
+    DISCOVERY_TIMEOUT = int(os.getenv("DISCOVERY_TIMEOUT", "300"))
+    
+    # Web Search Settings
+    WEB_SEARCH_ENABLED = os.getenv("WEB_SEARCH_ENABLED", "True").lower() == "true"
+    SOCIAL_MEDIA_ENABLED = os.getenv("SOCIAL_MEDIA_ENABLED", "True").lower() == "true"
+    MAX_CONCURRENT_SEARCHES = int(os.getenv("MAX_CONCURRENT_SEARCHES", "5"))
 
 settings = Settings()

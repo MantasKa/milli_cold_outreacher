@@ -19,7 +19,11 @@ from data.ai_schemas import (
     CompanyInfo, LeadInfo, ICPProfile, WorkflowResult, 
     ICPGenerationResult, LeadFilteringResult, BatchProcessingResult,
     ModelAnalytics, PerformanceInsights, LearningAnalytics,
-    HealthCheck, ErrorResponse, SuccessResponse
+    HealthCheck, ErrorResponse, SuccessResponse,
+    LeadSearchParameters, LeadDiscoveryResult, LeadValidationResult,
+    DiscoverySession, DiscoveredLead, SearchStrategy, DataSource,
+    LeadDiscoveryMetrics, WebSearchResult, SocialMediaProfile,
+    LeadEnrichmentData
 )
 
 logger = logging.getLogger(__name__)
@@ -555,27 +559,539 @@ async def cleanup_workflow(workflow_id: str):
     except Exception as e:
         logger.error(f"Error cleaning up workflow {workflow_id}: {str(e)}")
 
-# Error handlers
-@router.exception_handler(HTTPException)
-async def http_exception_handler(request, exc):
-    """Handle HTTP exceptions"""
-    return JSONResponse(
-        status_code=exc.status_code,
-        content=ErrorResponse(
-            error=exc.detail,
-            timestamp=datetime.now()
-        ).dict()
-    )
+# Error handlers are moved to the main FastAPI app
 
-@router.exception_handler(Exception)
-async def general_exception_handler(request, exc):
-    """Handle general exceptions"""
-    logger.error(f"Unhandled exception: {str(exc)}")
-    return JSONResponse(
-        status_code=500,
-        content=ErrorResponse(
-            error="Internal server error",
-            details={"exception": str(exc)},
-            timestamp=datetime.now()
-        ).dict()
-    )
+# Lead Discovery Endpoints
+
+@router.post("/leads/discover", response_model=LeadDiscoveryResult)
+async def discover_leads(
+    icp_profile: ICPProfile,
+    search_parameters: LeadSearchParameters,
+    background_tasks: BackgroundTasks = None
+):
+    """
+    Discover leads using ICP profile
+    
+    Args:
+        icp_profile: ICP profile for lead discovery
+        search_parameters: Search configuration
+        background_tasks: Background tasks for cleanup
+        
+    Returns:
+        Lead discovery result
+    """
+    try:
+        logger.info("Starting lead discovery process")
+        
+        # Generate workflow ID
+        workflow_id = f"lead_discovery_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
+        # Start discovery workflow
+        result = await orchestrator.discover_leads_workflow(
+            icp_profile.dict(),
+            search_parameters.dict()
+        )
+        
+        # Create discovery result
+        discovery_result = LeadDiscoveryResult(
+            workflow_id=workflow_id,
+            status="completed",
+            result_data=result,
+            workflow_metrics={
+                "total_time": result.get("discovery_time", 0),
+                "steps_completed": 4,
+                "success": True,
+                "leads_processed": result.get("total_leads_found", 0),
+                "leads_filtered": result.get("validated_leads", 0),
+                "filter_rate": result.get("validated_leads", 0) / max(result.get("total_leads_found", 1), 1)
+            },
+            discovered_leads=result.get("discovered_leads", []),
+            search_strategies=result.get("search_strategies", []),
+            sources_used=result.get("sources_used", []),
+            total_leads_found=result.get("total_leads_found", 0),
+            high_quality_leads=result.get("validated_leads", 0),
+            validation_metrics=result.get("metrics", {}),
+            discovery_time=result.get("discovery_time", 0),
+            quality_distribution=result.get("quality_distribution", {})
+        )
+        
+        logger.info(f"Lead discovery completed: {discovery_result.total_leads_found} leads found")
+        return discovery_result
+        
+    except Exception as e:
+        logger.error(f"Error in lead discovery: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Lead discovery failed: {str(e)}"
+        )
+
+@router.post("/leads/validate", response_model=LeadValidationResult)
+async def validate_leads(
+    leads: List[DiscoveredLead],
+    icp_profile: ICPProfile,
+    background_tasks: BackgroundTasks = None
+):
+    """
+    Validate discovered leads against ICP criteria
+    
+    Args:
+        leads: List of discovered leads
+        icp_profile: ICP profile for validation
+        background_tasks: Background tasks for cleanup
+        
+    Returns:
+        Lead validation result
+    """
+    try:
+        logger.info(f"Starting lead validation for {len(leads)} leads")
+        
+        # Generate workflow ID
+        workflow_id = f"lead_validation_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
+        # Start validation workflow
+        result = await orchestrator.validate_leads_workflow(
+            [lead.dict() for lead in leads],
+            icp_profile.dict()
+        )
+        
+        # Create validation result
+        validation_result = LeadValidationResult(
+            workflow_id=workflow_id,
+            status="completed",
+            result_data=result,
+            workflow_metrics={
+                "total_time": result.get("validation_time", 0),
+                "steps_completed": 3,
+                "success": True,
+                "leads_processed": len(leads),
+                "leads_filtered": result.get("validated_leads", 0),
+                "filter_rate": result.get("validated_leads", 0) / max(len(leads), 1)
+            },
+            validated_leads=result.get("validated_leads", []),
+            validation_metrics=result.get("validation_metrics", {}),
+            quality_distribution=result.get("quality_distribution", {}),
+            validation_issues=result.get("validation_issues", []),
+            validation_suggestions=result.get("validation_suggestions", []),
+            average_validation_score=result.get("average_validation_score", 0)
+        )
+        
+        logger.info(f"Lead validation completed: {validation_result.workflow_metrics['leads_filtered']} leads validated")
+        return validation_result
+        
+    except Exception as e:
+        logger.error(f"Error in lead validation: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Lead validation failed: {str(e)}"
+        )
+
+@router.get("/leads/sessions", response_model=List[DiscoverySession])
+async def get_discovery_sessions(
+    limit: int = 50,
+    offset: int = 0
+):
+    """
+    Get discovery session history
+    
+    Args:
+        limit: Maximum number of sessions to return
+        offset: Number of sessions to skip
+        
+    Returns:
+        List of discovery sessions
+    """
+    try:
+        logger.info(f"Fetching discovery sessions: limit={limit}, offset={offset}")
+        
+        # Get sessions from orchestrator
+        sessions = await orchestrator.get_discovery_sessions(limit, offset)
+        
+        # Convert to DiscoverySession objects
+        discovery_sessions = []
+        for session in sessions:
+            discovery_session = DiscoverySession(
+                session_id=str(session.get("id", "")),
+                icp_profile_id=session.get("icp_profile_id", 0),
+                search_parameters=LeadSearchParameters(**session.get("search_parameters", {})),
+                status=session.get("status", "unknown"),
+                created_at=session.get("created_at", datetime.now()),
+                completed_at=session.get("completed_at"),
+                leads_discovered=session.get("leads_found", 0),
+                leads_validated=session.get("leads_validated", 0),
+                prompts_generated=session.get("prompts_generated"),
+                search_strategies=session.get("search_strategies"),
+                metrics=session.get("metrics")
+            )
+            discovery_sessions.append(discovery_session)
+        
+        logger.info(f"Retrieved {len(discovery_sessions)} discovery sessions")
+        return discovery_sessions
+        
+    except Exception as e:
+        logger.error(f"Error fetching discovery sessions: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch discovery sessions: {str(e)}"
+        )
+
+# ICP Management Endpoints
+
+@router.get("/icp/profiles", response_model=List[Dict[str, Any]])
+async def get_icp_profiles():
+    """
+    Get all ICP profiles
+    
+    Returns:
+        List of ICP profiles
+    """
+    try:
+        logger.info("Fetching all ICP profiles")
+        
+        # Get database session
+        from data.database import get_database_session
+        from data.ai_models import ICPProfile
+        
+        session = get_database_session()
+        try:
+            # Query all ICP profiles
+            icp_profiles = session.query(ICPProfile).all()
+            
+            # Convert to dictionaries
+            profiles = []
+            for profile in icp_profiles:
+                profile_dict = {
+                    "id": profile.id,
+                    "user_id": profile.user_id,
+                    "name": profile.name,
+                    "industry": profile.industry,
+                    "company_size_min": profile.company_size_min,
+                    "company_size_max": profile.company_size_max,
+                    "locations": profile.locations,
+                    "job_titles": profile.job_titles,
+                    "pain_points": profile.pain_points,
+                    "budget_range": profile.budget_range,
+                    "technology_stack": profile.technology_stack,
+                    "created_at": profile.created_at.isoformat() if profile.created_at else None,
+                    "updated_at": profile.updated_at.isoformat() if profile.updated_at else None
+                }
+                profiles.append(profile_dict)
+            
+            logger.info(f"Retrieved {len(profiles)} ICP profiles")
+            return profiles
+            
+        finally:
+            session.close()
+            
+    except Exception as e:
+        logger.error(f"Error fetching ICP profiles: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch ICP profiles: {str(e)}"
+        )
+
+@router.post("/icp/{icp_id}/generate-leads", response_model=LeadDiscoveryResult)
+async def generate_leads_from_icp(
+    icp_id: int,
+    search_parameters: LeadSearchParameters,
+    background_tasks: BackgroundTasks = None
+):
+    """
+    Generate leads from a specific ICP profile
+    
+    Args:
+        icp_id: ID of the ICP profile
+        search_parameters: Search configuration
+        background_tasks: Background tasks for cleanup
+        
+    Returns:
+        Lead discovery result
+    """
+    try:
+        logger.info(f"Generating leads from ICP profile {icp_id}")
+        
+        # Get database session
+        from data.database import get_database_session
+        from data.ai_models import ICPProfile
+        
+        session = get_database_session()
+        try:
+            # Get ICP profile
+            icp_profile = session.query(ICPProfile).filter(ICPProfile.id == icp_id).first()
+            if not icp_profile:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"ICP profile with ID {icp_id} not found"
+                )
+            
+            # Convert to ICPProfile schema using actual database fields
+            icp_data = {
+                "name": icp_profile.name,
+                "industry": icp_profile.industry,
+                "company_size_min": icp_profile.company_size_min,
+                "company_size_max": icp_profile.company_size_max,
+                "locations": icp_profile.locations,
+                "job_titles": icp_profile.job_titles,
+                "pain_points": icp_profile.pain_points,
+                "budget_range": icp_profile.budget_range,
+                "technology_stack": icp_profile.technology_stack,
+                "created_at": icp_profile.created_at.isoformat() if icp_profile.created_at else None,
+                "updated_at": icp_profile.updated_at.isoformat() if icp_profile.updated_at else None
+            }
+            
+            # Generate workflow ID
+            workflow_id = f"icp_leads_{icp_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            
+            # Start discovery workflow
+            result = await orchestrator.discover_leads_workflow(
+                icp_data,
+                search_parameters.dict()
+            )
+            
+            # Create discovery result
+            discovery_result = LeadDiscoveryResult(
+                workflow_id=workflow_id,
+                status="completed",
+                result_data=result,
+                workflow_metrics={
+                    "total_time": result.get("discovery_time", 0),
+                    "steps_completed": 4,
+                    "success": True,
+                    "leads_processed": result.get("total_leads_found", 0),
+                    "leads_filtered": result.get("validated_leads", 0),
+                    "filter_rate": result.get("validated_leads", 0) / max(result.get("total_leads_found", 1), 1)
+                },
+                discovered_leads=result.get("discovered_leads", []),
+                search_strategies=result.get("search_strategies", []),
+                sources_used=result.get("sources_used", []),
+                total_leads_found=result.get("total_leads_found", 0),
+                high_quality_leads=result.get("validated_leads", 0),
+                validation_metrics=result.get("metrics", {}),
+                discovery_time=result.get("discovery_time", 0),
+                quality_distribution=result.get("quality_distribution", {})
+            )
+            
+            logger.info(f"Lead generation completed for ICP {icp_id}: {discovery_result.total_leads_found} leads found")
+            return discovery_result
+            
+        finally:
+            session.close()
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error generating leads from ICP {icp_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate leads from ICP: {str(e)}"
+        )
+
+@router.get("/leads/sessions/{session_id}", response_model=DiscoverySession)
+async def get_discovery_session(session_id: str):
+    """
+    Get specific discovery session details
+    
+    Args:
+        session_id: Session ID
+        
+    Returns:
+        Discovery session details
+    """
+    try:
+        logger.info(f"Fetching discovery session: {session_id}")
+        
+        # Get session from orchestrator
+        session = await orchestrator.get_discovery_session(session_id)
+        
+        if not session:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Discovery session {session_id} not found"
+            )
+        
+        # Convert to DiscoverySession object
+        discovery_session = DiscoverySession(
+            session_id=str(session.get("id", "")),
+            icp_profile_id=session.get("icp_profile_id", 0),
+            search_parameters=LeadSearchParameters(**session.get("search_parameters", {})),
+            status=session.get("status", "unknown"),
+            created_at=session.get("created_at", datetime.now()),
+            completed_at=session.get("completed_at"),
+            leads_discovered=session.get("leads_found", 0),
+            leads_validated=session.get("leads_validated", 0),
+            prompts_generated=session.get("prompts_generated"),
+            search_strategies=session.get("search_strategies"),
+            metrics=session.get("metrics")
+        )
+        
+        logger.info(f"Retrieved discovery session: {session_id}")
+        return discovery_session
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching discovery session: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch discovery session: {str(e)}"
+        )
+
+@router.get("/leads/sessions/{session_id}/leads", response_model=List[DiscoveredLead])
+async def get_discovery_session_leads(session_id: str):
+    """
+    Get leads from a specific discovery session
+    
+    Args:
+        session_id: Session ID
+        
+    Returns:
+        List of discovered leads
+    """
+    try:
+        logger.info(f"Fetching leads for session: {session_id}")
+        
+        # Get leads from orchestrator
+        leads = await orchestrator.get_discovery_session_leads(session_id)
+        
+        # Convert to DiscoveredLead objects
+        discovered_leads = []
+        for lead in leads:
+            discovered_lead = DiscoveredLead(
+                company_name=lead.get("company_name", ""),
+                industry=lead.get("industry"),
+                company_size=lead.get("company_size"),
+                location=lead.get("location"),
+                website=lead.get("website"),
+                description=lead.get("description"),
+                source=lead.get("source", "unknown"),
+                search_query=lead.get("search_query"),
+                validation_score=lead.get("validation_score"),
+                is_validated=lead.get("is_validated", False),
+                contact_info=lead.get("contact_info"),
+                social_links=lead.get("social_links"),
+                industry_keywords=lead.get("industry_keywords"),
+                discovered_at=lead.get("discovered_at", datetime.now()),
+                validation_timestamp=lead.get("validation_timestamp"),
+                validation_metadata=lead.get("validation_metadata")
+            )
+            discovered_leads.append(discovered_lead)
+        
+        logger.info(f"Retrieved {len(discovered_leads)} leads for session: {session_id}")
+        return discovered_leads
+        
+    except Exception as e:
+        logger.error(f"Error fetching session leads: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch session leads: {str(e)}"
+        )
+
+@router.get("/leads/sessions/{session_id}/metrics", response_model=List[LeadDiscoveryMetrics])
+async def get_discovery_session_metrics(session_id: str):
+    """
+    Get metrics for a specific discovery session
+    
+    Args:
+        session_id: Session ID
+        
+    Returns:
+        List of discovery metrics
+    """
+    try:
+        logger.info(f"Fetching metrics for session: {session_id}")
+        
+        # Get metrics from orchestrator
+        metrics = await orchestrator.get_discovery_session_metrics(session_id)
+        
+        # Convert to LeadDiscoveryMetrics objects
+        discovery_metrics = []
+        for metric in metrics:
+            discovery_metric = LeadDiscoveryMetrics(
+                session_id=metric.get("session_id", 0),
+                metric_name=metric.get("metric_name", ""),
+                metric_value=metric.get("metric_value"),
+                metric_data=metric.get("metric_data"),
+                recorded_at=metric.get("recorded_at", datetime.now())
+            )
+            discovery_metrics.append(discovery_metric)
+        
+        logger.info(f"Retrieved {len(discovery_metrics)} metrics for session: {session_id}")
+        return discovery_metrics
+        
+    except Exception as e:
+        logger.error(f"Error fetching session metrics: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch session metrics: {str(e)}"
+        )
+
+@router.get("/leads/data-sources", response_model=List[DataSource])
+async def get_data_sources():
+    """
+    Get available data sources
+    
+    Returns:
+        List of data sources
+    """
+    try:
+        logger.info("Fetching data sources")
+        
+        # Get data sources from orchestrator
+        sources = await orchestrator.get_data_sources()
+        
+        # Convert to DataSource objects
+        data_sources = []
+        for source in sources:
+            data_source = DataSource(
+                name=source.get("name", ""),
+                type=source.get("type", ""),
+                is_active=source.get("is_active", True),
+                last_used=source.get("last_used"),
+                configuration=source.get("configuration"),
+                created_at=source.get("created_at", datetime.now())
+            )
+            data_sources.append(data_source)
+        
+        logger.info(f"Retrieved {len(data_sources)} data sources")
+        return data_sources
+        
+    except Exception as e:
+        logger.error(f"Error fetching data sources: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch data sources: {str(e)}"
+        )
+
+@router.post("/leads/data-sources", response_model=SuccessResponse)
+async def create_data_source(
+    data_source: DataSource,
+    background_tasks: BackgroundTasks = None
+):
+    """
+    Create a new data source
+    
+    Args:
+        data_source: Data source configuration
+        background_tasks: Background tasks for cleanup
+        
+    Returns:
+        Success response
+    """
+    try:
+        logger.info(f"Creating data source: {data_source.name}")
+        
+        # Create data source via orchestrator
+        result = await orchestrator.create_data_source(data_source.dict())
+        
+        logger.info(f"Created data source: {data_source.name}")
+        return SuccessResponse(
+            message=f"Data source '{data_source.name}' created successfully",
+            data=result
+        )
+        
+    except Exception as e:
+        logger.error(f"Error creating data source: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to create data source: {str(e)}"
+        )
+

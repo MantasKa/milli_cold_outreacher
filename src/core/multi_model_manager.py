@@ -17,11 +17,12 @@ logger = logging.getLogger(__name__)
 
 class ModelType(Enum):
     """Enumeration of available model types"""
+    GPT5 = "gpt-5"
     GPT4 = "gpt-4"
     GPT35 = "gpt-3.5-turbo"
-    CLAUDE_3_SONNET = "claude-3-sonnet-20240229"
-    CLAUDE_3_HAIKU = "claude-3-haiku-20240307"
-    CLAUDE_3_OPUS = "claude-3-opus-20240229"
+    CLAUDE_3_SONNET = "claude-3-5-sonnet-20241022"
+    CLAUDE_3_HAIKU = "claude-3-5-haiku-20241022"
+    CLAUDE_3_OPUS = "claude-3-5-opus-20241022"
 
 class ModelStatus(Enum):
     """Model status enumeration"""
@@ -48,6 +49,14 @@ class MultiModelManager:
     def _initialize_models(self):
         """Initialize model configurations and status"""
         self.model_configs = {
+            ModelType.GPT5: {
+                "name": "GPT-5",
+                "provider": "openai",
+                "max_tokens": 4000,
+                "cost_per_1k_tokens": 0.06,  # Estimated
+                "status": ModelStatus.ACTIVE,
+                "priority": 0  # Highest priority
+            },
             ModelType.GPT4: {
                 "name": "GPT-4",
                 "provider": "openai",

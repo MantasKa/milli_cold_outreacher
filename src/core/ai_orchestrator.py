@@ -8,6 +8,9 @@ import logging
 from typing import Dict, List, Any, Optional, Tuple
 from datetime import datetime
 import redis
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 from config import settings
 
 # Import AI components
@@ -18,6 +21,12 @@ from .prompt_engineering import PromptEngineer
 from .context_enhancer import ContextEnhancer
 from .adaptive_scoring import AdaptiveScoring
 from .performance_learning import PerformanceLearning
+from .lead_discovery_agent import LeadDiscoveryAgent
+from .lead_validation_agent import LeadValidationAgent
+from .icp_prompt_generator import ICPPromptGenerator
+from integrations.gpt5_lead_searcher import MultiSourceLeadSearcher
+from integrations.web_search import WebSearchEngine
+from integrations.social_media import SocialMediaScraper
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +46,14 @@ class AIOrchestrator:
         self.context_enhancer = ContextEnhancer()
         self.adaptive_scoring = AdaptiveScoring()
         self.performance_learning = PerformanceLearning()
+        
+        # Lead discovery components
+        self.lead_discovery_agent = LeadDiscoveryAgent()
+        self.lead_validation_agent = LeadValidationAgent()
+        self.icp_prompt_generator = ICPPromptGenerator()
+        self.lead_searcher = MultiSourceLeadSearcher()
+        self.web_search_engine = WebSearchEngine()
+        self.social_media_scraper = SocialMediaScraper()
         
         # Workflow state
         self.active_workflows = {}
@@ -459,6 +476,387 @@ class AIOrchestrator:
         
         logger.info(f"Cleaned up {len(workflows_to_remove)} completed workflows")
     
+    # Lead Discovery Workflows
+    
+    async def discover_leads_workflow(self, icp_profile: Dict[str, Any], 
+                                    search_parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Complete lead discovery workflow
+        
+        Args:
+            icp_profile: ICP profile data
+            search_parameters: Search configuration
+            
+        Returns:
+            Discovery results
+        """
+        try:
+            logger.info("Starting lead discovery workflow")
+            
+            # Generate workflow ID
+            workflow_id = f"lead_discovery_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            
+            # Track workflow
+            self.active_workflows[workflow_id] = {
+                "workflow_id": workflow_id,
+                "workflow_type": "lead_discovery",
+                "status": "running",
+                "started_at": datetime.now(),
+                "steps": []
+            }
+            
+            # Step 1: Generate discovery prompts
+            logger.info("Step 1: Generating discovery prompts")
+            prompts = self.icp_prompt_generator.generate_search_prompts(icp_profile)
+            
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "generate_prompts",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": {"prompts_generated": len(prompts)}
+            })
+            
+            # Step 2: Execute multi-source search
+            logger.info("Step 2: Executing multi-source search")
+            leads = await self.lead_searcher.search_leads(icp_profile, search_parameters)
+            
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "search_leads",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": {"leads_found": len(leads)}
+            })
+            
+            # Step 3: Validate and score leads
+            logger.info("Step 3: Validating and scoring leads")
+            validated_leads = await self.lead_validation_agent.validate_and_score(leads, icp_profile)
+            
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "validate_leads",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": {"leads_validated": len(validated_leads)}
+            })
+            
+            # Step 4: Generate metrics
+            logger.info("Step 4: Generating discovery metrics")
+            metrics = {
+                "total_leads_found": len(leads),
+                "validated_leads": len(validated_leads),
+                "validation_rate": len(validated_leads) / max(len(leads), 1),
+                "sources_used": list(set(lead.get("source", "unknown") for lead in leads)),
+                "discovery_time": (datetime.now() - self.active_workflows[workflow_id]["started_at"]).total_seconds()
+            }
+            
+            # Complete workflow
+            self.active_workflows[workflow_id]["status"] = "completed"
+            self.active_workflows[workflow_id]["completed_at"] = datetime.now()
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "generate_metrics",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": metrics
+            })
+            
+            # Convert prompts to the expected format
+            search_strategies = []
+            for category, queries in prompts.items():
+                if queries:  # Only add non-empty categories
+                    search_strategies.append({
+                        "category": category,
+                        "queries": queries,
+                        "count": len(queries)
+                    })
+            
+            # Prepare result
+            result = {
+                "workflow_id": workflow_id,
+                "discovered_leads": validated_leads,
+                "search_strategies": search_strategies,
+                "sources_used": metrics["sources_used"],
+                "total_leads_found": metrics["total_leads_found"],
+                "validated_leads": metrics["validated_leads"],
+                "validation_metrics": metrics,
+                "discovery_time": metrics["discovery_time"],
+                "quality_distribution": self._calculate_quality_distribution(validated_leads)
+            }
+            
+            logger.info(f"Lead discovery workflow completed: {metrics['validated_leads']} validated leads")
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error in lead discovery workflow: {str(e)}")
+            
+            if workflow_id in self.active_workflows:
+                self.active_workflows[workflow_id]["status"] = "failed"
+                self.active_workflows[workflow_id]["error_message"] = str(e)
+                self.active_workflows[workflow_id]["completed_at"] = datetime.now()
+            
+            return {
+                "workflow_id": workflow_id,
+                "error": str(e),
+                "status": "failed"
+            }
+    
+    async def validate_leads_workflow(self, leads: List[Dict[str, Any]], 
+                                    icp_profile: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Complete lead validation workflow
+        
+        Args:
+            leads: List of leads to validate
+            icp_profile: ICP profile for validation
+            
+        Returns:
+            Validation results
+        """
+        try:
+            logger.info("Starting lead validation workflow")
+            
+            # Generate workflow ID
+            workflow_id = f"lead_validation_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            
+            # Track workflow
+            self.active_workflows[workflow_id] = {
+                "workflow_id": workflow_id,
+                "workflow_type": "lead_validation",
+                "status": "running",
+                "started_at": datetime.now(),
+                "steps": []
+            }
+            
+            # Step 1: Validate leads
+            logger.info("Step 1: Validating leads against ICP")
+            validated_leads = await self.lead_validation_agent.validate_and_score(leads, icp_profile)
+            
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "validate_leads",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": {"leads_validated": len(validated_leads)}
+            })
+            
+            # Step 2: Generate validation metrics
+            logger.info("Step 2: Generating validation metrics")
+            validation_metrics = self._calculate_validation_metrics(validated_leads, leads)
+            
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "generate_metrics",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": validation_metrics
+            })
+            
+            # Step 3: Generate quality distribution
+            logger.info("Step 3: Generating quality distribution")
+            quality_distribution = self._calculate_quality_distribution(validated_leads)
+            
+            # Complete workflow
+            self.active_workflows[workflow_id]["status"] = "completed"
+            self.active_workflows[workflow_id]["completed_at"] = datetime.now()
+            self.active_workflows[workflow_id]["steps"].append({
+                "step_name": "generate_quality_distribution",
+                "status": "completed",
+                "timestamp": datetime.now(),
+                "data": quality_distribution
+            })
+            
+            # Prepare result
+            result = {
+                "workflow_id": workflow_id,
+                "validated_leads": validated_leads,
+                "validation_metrics": validation_metrics,
+                "quality_distribution": quality_distribution,
+                "validation_issues": self._extract_validation_issues(validated_leads),
+                "validation_suggestions": self._generate_validation_suggestions(validated_leads),
+                "average_validation_score": validation_metrics.get("average_score", 0),
+                "validation_time": (datetime.now() - self.active_workflows[workflow_id]["started_at"]).total_seconds()
+            }
+            
+            logger.info(f"Lead validation workflow completed: {len(validated_leads)} leads validated")
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error in lead validation workflow: {str(e)}")
+            
+            if workflow_id in self.active_workflows:
+                self.active_workflows[workflow_id]["status"] = "failed"
+                self.active_workflows[workflow_id]["error_message"] = str(e)
+                self.active_workflows[workflow_id]["completed_at"] = datetime.now()
+            
+            return {
+                "workflow_id": workflow_id,
+                "error": str(e),
+                "status": "failed"
+            }
+    
+    async def get_discovery_sessions(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        """Get discovery session history"""
+        try:
+            # This would typically query the database
+            # For now, return mock data
+            return []
+        except Exception as e:
+            logger.error(f"Error getting discovery sessions: {str(e)}")
+            return []
+    
+    async def get_discovery_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+        """Get specific discovery session details"""
+        try:
+            # This would typically query the database
+            # For now, return None
+            return None
+        except Exception as e:
+            logger.error(f"Error getting discovery session: {str(e)}")
+            return None
+    
+    async def get_discovery_session_leads(self, session_id: str) -> List[Dict[str, Any]]:
+        """Get leads from a specific discovery session"""
+        try:
+            # This would typically query the database
+            # For now, return empty list
+            return []
+        except Exception as e:
+            logger.error(f"Error getting session leads: {str(e)}")
+            return []
+    
+    async def get_discovery_session_metrics(self, session_id: str) -> List[Dict[str, Any]]:
+        """Get metrics for a specific discovery session"""
+        try:
+            # This would typically query the database
+            # For now, return empty list
+            return []
+        except Exception as e:
+            logger.error(f"Error getting session metrics: {str(e)}")
+            return []
+    
+    async def get_data_sources(self) -> List[Dict[str, Any]]:
+        """Get available data sources"""
+        try:
+            # This would typically query the database
+            # For now, return mock data
+            return [
+                {
+                    "name": "Web Search",
+                    "type": "web",
+                    "is_active": True,
+                    "last_used": datetime.now(),
+                    "configuration": {"engines": ["duckduckgo", "google", "bing"]},
+                    "created_at": datetime.now()
+                },
+                {
+                    "name": "Social Media",
+                    "type": "social",
+                    "is_active": True,
+                    "last_used": datetime.now(),
+                    "configuration": {"platforms": ["linkedin", "twitter", "facebook"]},
+                    "created_at": datetime.now()
+                }
+            ]
+        except Exception as e:
+            logger.error(f"Error getting data sources: {str(e)}")
+            return []
+    
+    async def create_data_source(self, data_source_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Create a new data source"""
+        try:
+            # This would typically save to database
+            # For now, return mock data
+            return {"id": 1, "status": "created"}
+        except Exception as e:
+            logger.error(f"Error creating data source: {str(e)}")
+            return {"error": str(e)}
+    
+    def _calculate_quality_distribution(self, leads: List[Dict[str, Any]]) -> Dict[str, int]:
+        """Calculate quality distribution of leads"""
+        try:
+            distribution = {
+                "high_quality": 0,
+                "medium_quality": 0,
+                "low_quality": 0
+            }
+            
+            for lead in leads:
+                score = lead.get("validation_score", 0)
+                if score >= 0.8:
+                    distribution["high_quality"] += 1
+                elif score >= 0.5:
+                    distribution["medium_quality"] += 1
+                else:
+                    distribution["low_quality"] += 1
+            
+            return distribution
+            
+        except Exception as e:
+            logger.error(f"Error calculating quality distribution: {str(e)}")
+            return {"high_quality": 0, "medium_quality": 0, "low_quality": 0}
+    
+    def _calculate_validation_metrics(self, validated_leads: List[Dict[str, Any]], 
+                                    original_leads: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Calculate validation metrics"""
+        try:
+            if not validated_leads:
+                return {
+                    "total_leads": len(original_leads),
+                    "validated_leads": 0,
+                    "validation_rate": 0,
+                    "average_score": 0,
+                    "high_quality_count": 0
+                }
+            
+            scores = [lead.get("validation_score", 0) for lead in validated_leads]
+            
+            return {
+                "total_leads": len(original_leads),
+                "validated_leads": len(validated_leads),
+                "validation_rate": len(validated_leads) / max(len(original_leads), 1),
+                "average_score": sum(scores) / len(scores),
+                "high_quality_count": len([s for s in scores if s >= 0.8]),
+                "score_distribution": {
+                    "0.0-0.2": len([s for s in scores if 0.0 <= s < 0.2]),
+                    "0.2-0.4": len([s for s in scores if 0.2 <= s < 0.4]),
+                    "0.4-0.6": len([s for s in scores if 0.4 <= s < 0.6]),
+                    "0.6-0.8": len([s for s in scores if 0.6 <= s < 0.8]),
+                    "0.8-1.0": len([s for s in scores if 0.8 <= s <= 1.0])
+                }
+            }
+            
+        except Exception as e:
+            logger.error(f"Error calculating validation metrics: {str(e)}")
+            return {}
+    
+    def _extract_validation_issues(self, validated_leads: List[Dict[str, Any]]) -> List[str]:
+        """Extract validation issues from leads"""
+        try:
+            issues = []
+            
+            for lead in validated_leads:
+                validation_result = lead.get("validation_result", {})
+                if validation_result:
+                    issues.extend(validation_result.get("issues", []))
+            
+            return list(set(issues))  # Remove duplicates
+            
+        except Exception as e:
+            logger.error(f"Error extracting validation issues: {str(e)}")
+            return []
+    
+    def _generate_validation_suggestions(self, validated_leads: List[Dict[str, Any]]) -> List[str]:
+        """Generate validation suggestions based on leads"""
+        try:
+            suggestions = []
+            
+            for lead in validated_leads:
+                validation_result = lead.get("validation_result", {})
+                if validation_result:
+                    suggestions.extend(validation_result.get("suggestions", []))
+            
+            return list(set(suggestions))  # Remove duplicates
+            
+        except Exception as e:
+            logger.error(f"Error generating validation suggestions: {str(e)}")
+            return []
+    
     async def health_check(self) -> Dict[str, Any]:
         """Perform health check on all components"""
         health_status = {
@@ -475,7 +873,13 @@ class AIOrchestrator:
             "prompt_engineer": self.prompt_engineer,
             "context_enhancer": self.context_enhancer,
             "adaptive_scoring": self.adaptive_scoring,
-            "performance_learning": self.performance_learning
+            "performance_learning": self.performance_learning,
+            "lead_discovery_agent": self.lead_discovery_agent,
+            "lead_validation_agent": self.lead_validation_agent,
+            "icp_prompt_generator": self.icp_prompt_generator,
+            "lead_searcher": self.lead_searcher,
+            "web_search_engine": self.web_search_engine,
+            "social_media_scraper": self.social_media_scraper
         }
         
         for name, component in components.items():

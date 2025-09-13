@@ -10,28 +10,20 @@ from datetime import datetime
 Base = declarative_base()
 
 class ICPProfile(Base):
-    """ICP Profile model with AI enhancements"""
+    """ICP Profile model matching actual database schema"""
     __tablename__ = "icp_profiles"
     
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=True)
     name = Column(String(255), nullable=False)
-    description = Column(Text)
-    
-    # AI-specific fields
-    ai_generated = Column(Boolean, default=False)
-    generation_metadata = Column(JSON, nullable=True)
-    ai_confidence_score = Column(Float, nullable=True)
-    performance_metrics = Column(JSON, nullable=True)
-    
-    # Profile data
-    target_demographics = Column(JSON, nullable=True)
-    psychographics = Column(JSON, nullable=True)
-    behavioral_patterns = Column(JSON, nullable=True)
+    industry = Column(String(100), nullable=True)
+    company_size_min = Column(Integer, nullable=True)
+    company_size_max = Column(Integer, nullable=True)
+    locations = Column(JSON, nullable=True)
+    job_titles = Column(JSON, nullable=True)
     pain_points = Column(JSON, nullable=True)
-    success_metrics = Column(JSON, nullable=True)
-    ideal_timing = Column(JSON, nullable=True)
-    budget_range = Column(JSON, nullable=True)
-    decision_makers = Column(JSON, nullable=True)
+    budget_range = Column(String(50), nullable=True)
+    technology_stack = Column(JSON, nullable=True)
     
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -291,3 +283,79 @@ class CostTracking(Base):
     recorded_at = Column(DateTime, default=datetime.utcnow)
     period_start = Column(DateTime, nullable=True)
     period_end = Column(DateTime, nullable=True)
+
+class LeadDiscoverySession(Base):
+    """Lead discovery session tracking"""
+    __tablename__ = "lead_discovery_sessions"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    icp_profile_id = Column(Integer, ForeignKey("icp_profiles.id"), nullable=True)
+    search_parameters = Column(JSON, nullable=True)
+    prompts_generated = Column(JSON, nullable=True)
+    leads_found = Column(Integer, default=0)
+    leads_validated = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    icp_profile = relationship("ICPProfile")
+    discovered_leads = relationship("DiscoveredLead", back_populates="session")
+    metrics = relationship("LeadDiscoveryMetric", back_populates="session")
+    search_strategies = relationship("SearchStrategy", back_populates="session")
+
+class DiscoveredLead(Base):
+    """Discovered lead data"""
+    __tablename__ = "discovered_leads"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("lead_discovery_sessions.id"), nullable=True)
+    source = Column(String(100), nullable=True)
+    raw_data = Column(JSON, nullable=True)
+    processed_data = Column(JSON, nullable=True)
+    validation_score = Column(Float, nullable=True)
+    is_validated = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    session = relationship("LeadDiscoverySession", back_populates="discovered_leads")
+
+class DataSource(Base):
+    """Data source configuration"""
+    __tablename__ = "data_sources"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    type = Column(String(50), nullable=False)
+    is_active = Column(Boolean, default=True)
+    last_used = Column(DateTime, nullable=True)
+    configuration = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class LeadDiscoveryMetric(Base):
+    """Lead discovery metrics tracking"""
+    __tablename__ = "lead_discovery_metrics"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("lead_discovery_sessions.id"), nullable=True)
+    metric_name = Column(String(100), nullable=False)
+    metric_value = Column(Float, nullable=True)
+    metric_data = Column(JSON, nullable=True)
+    recorded_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    session = relationship("LeadDiscoverySession", back_populates="metrics")
+
+class SearchStrategy(Base):
+    """Search strategy tracking"""
+    __tablename__ = "search_strategies"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("lead_discovery_sessions.id"), nullable=True)
+    strategy_name = Column(String(100), nullable=False)
+    strategy_type = Column(String(50), nullable=False)
+    parameters = Column(JSON, nullable=True)
+    results_count = Column(Integer, default=0)
+    success_rate = Column(Float, default=0.0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    session = relationship("LeadDiscoverySession", back_populates="search_strategies")

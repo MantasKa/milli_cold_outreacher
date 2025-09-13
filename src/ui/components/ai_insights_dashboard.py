@@ -30,14 +30,8 @@ class AIInsightsDashboard:
         self.performance_learning = PerformanceLearning()
         self.adaptive_scoring = AdaptiveScoring()
     
-    def render_dashboard(self):
+    async def render_dashboard(self):
         """Render the AI insights dashboard"""
-        st.set_page_config(
-            page_title="AI Insights Dashboard",
-            page_icon="📊",
-            layout="wide"
-        )
-        
         st.title("📊 AI Insights Dashboard")
         st.markdown("Advanced analytics and performance insights for AI agents")
         
@@ -67,8 +61,8 @@ class AIInsightsDashboard:
             )
         
         # Main dashboard content
-        tab1, tab2, tab3, tab4, tab5 = st.tabs([
-            "Overview", "Performance", "Learning", "Models", "Costs"
+        tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+            "Overview", "Performance", "Learning", "Models", "Costs", "Lead Discovery"
         ])
         
         with tab1:
@@ -78,13 +72,16 @@ class AIInsightsDashboard:
             self._render_performance_tab(date_range, task_types, models)
         
         with tab3:
-            self._render_learning_tab(date_range, task_types, models)
+            await self._render_learning_tab(date_range, task_types, models)
         
         with tab4:
-            self._render_models_tab(date_range, task_types, models)
+            await self._render_models_tab(date_range, task_types, models)
         
         with tab5:
             self._render_costs_tab(date_range, task_types, models)
+        
+        with tab6:
+            self._render_lead_discovery_tab(date_range)
     
     def _render_overview_tab(self, date_range, task_types, models):
         """Render overview tab"""
@@ -306,7 +303,7 @@ class AIInsightsDashboard:
             except Exception as e:
                 st.error(f"Error loading performance data: {str(e)}")
     
-    def _render_learning_tab(self, date_range, task_types, models):
+    async def _render_learning_tab(self, date_range, task_types, models):
         """Render learning tab"""
         st.header("🧠 Learning Analysis")
         
@@ -394,7 +391,7 @@ class AIInsightsDashboard:
             except Exception as e:
                 st.error(f"Error loading learning data: {str(e)}")
     
-    def _render_models_tab(self, date_range, task_types, models):
+    async def _render_models_tab(self, date_range, task_types, models):
         """Render models tab"""
         st.header("🤖 Model Analysis")
         
@@ -571,11 +568,267 @@ class AIInsightsDashboard:
         
         for i, rec in enumerate(recommendations, 1):
             st.write(f"{i}. {rec}")
+    
+    def _render_lead_discovery_tab(self, date_range):
+        """Render lead discovery tab"""
+        st.header("🔍 Lead Discovery Analytics")
+        
+        # Get lead discovery analytics
+        with st.spinner("Loading lead discovery data..."):
+            try:
+                # Mock data for now - in real implementation, this would come from the monitoring system
+                analytics = {
+                    "total_sessions": 25,
+                    "total_leads_found": 1250,
+                    "total_leads_validated": 875,
+                    "validation_rate": 0.70,
+                    "average_discovery_time": 45.2,
+                    "quality_distribution": {
+                        "high_quality": 350,
+                        "medium_quality": 400,
+                        "low_quality": 125
+                    },
+                    "search_strategies_generated": 150,
+                    "data_sources_used": 8
+                }
+            except Exception as e:
+                st.error(f"Error loading lead discovery data: {str(e)}")
+                return
+        
+        # Key metrics
+        col1, col2, col3, col4 = st.columns(4)
+        
+        with col1:
+            st.metric("Total Sessions", analytics["total_sessions"])
+        
+        with col2:
+            st.metric("Leads Found", analytics["total_leads_found"])
+        
+        with col3:
+            st.metric("Leads Validated", analytics["total_leads_validated"])
+        
+        with col4:
+            st.metric("Validation Rate", f"{analytics['validation_rate']:.1%}")
+        
+        # Discovery performance metrics
+        st.subheader("Discovery Performance")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.metric("Average Discovery Time", f"{analytics['average_discovery_time']:.1f}s")
+        
+        with col2:
+            st.metric("Search Strategies Generated", analytics["search_strategies_generated"])
+        
+        # Quality distribution chart
+        st.subheader("Lead Quality Distribution")
+        
+        quality_data = analytics["quality_distribution"]
+        quality_df = pd.DataFrame([
+            {"Quality": "High", "Count": quality_data["high_quality"], "Color": "#2E8B57"},
+            {"Quality": "Medium", "Count": quality_data["medium_quality"], "Color": "#FFD700"},
+            {"Quality": "Low", "Count": quality_data["low_quality"], "Color": "#DC143C"}
+        ])
+        
+        fig = px.pie(
+            quality_df,
+            values="Count",
+            names="Quality",
+            title="Lead Quality Distribution",
+            color_discrete_sequence=quality_df["Color"].tolist()
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Discovery trends over time (mock data)
+        st.subheader("Discovery Trends Over Time")
+        
+        # Generate mock trend data
+        dates = pd.date_range(start=date_range[0], end=date_range[1], freq='D')
+        np.random.seed(42)
+        
+        trend_data = pd.DataFrame({
+            "Date": dates,
+            "Sessions": np.random.poisson(2, len(dates)),
+            "Leads Found": np.random.poisson(50, len(dates)),
+            "Leads Validated": np.random.poisson(35, len(dates)),
+            "Discovery Time": np.random.normal(45, 10, len(dates))
+        })
+        
+        # Sessions trend
+        fig = px.line(
+            trend_data,
+            x="Date",
+            y="Sessions",
+            title="Daily Discovery Sessions",
+            labels={"Sessions": "Number of Sessions"}
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Leads found vs validated
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=trend_data["Date"],
+            y=trend_data["Leads Found"],
+            mode='lines+markers',
+            name='Leads Found',
+            line=dict(color='#1f77b4')
+        ))
+        fig.add_trace(go.Scatter(
+            x=trend_data["Date"],
+            y=trend_data["Leads Validated"],
+            mode='lines+markers',
+            name='Leads Validated',
+            line=dict(color='#ff7f0e')
+        ))
+        
+        fig.update_layout(
+            title="Leads Found vs Validated Over Time",
+            xaxis_title="Date",
+            yaxis_title="Number of Leads"
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Data sources performance
+        st.subheader("Data Sources Performance")
+        
+        # Mock data source performance
+        sources_data = pd.DataFrame([
+            {"Source": "Web Search", "Leads Found": 450, "Success Rate": 0.85, "Avg Time": 12.5},
+            {"Source": "LinkedIn", "Leads Found": 320, "Success Rate": 0.78, "Avg Time": 18.2},
+            {"Source": "Twitter", "Leads Found": 180, "Success Rate": 0.65, "Avg Time": 15.8},
+            {"Source": "Industry DB", "Leads Found": 200, "Success Rate": 0.92, "Avg Time": 8.5},
+            {"Source": "Facebook", "Leads Found": 100, "Success Rate": 0.70, "Avg Time": 22.1}
+        ])
+        
+        # Leads found by source
+        fig = px.bar(
+            sources_data,
+            x="Source",
+            y="Leads Found",
+            title="Leads Found by Data Source",
+            color="Leads Found",
+            color_continuous_scale="Blues"
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Success rate vs time scatter
+        fig = px.scatter(
+            sources_data,
+            x="Avg Time",
+            y="Success Rate",
+            size="Leads Found",
+            hover_name="Source",
+            title="Data Source Performance: Success Rate vs Time",
+            labels={"Avg Time": "Average Discovery Time (s)", "Success Rate": "Success Rate"}
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Search strategies effectiveness
+        st.subheader("Search Strategies Effectiveness")
+        
+        # Mock strategy data
+        strategies_data = pd.DataFrame([
+            {"Strategy": "Company Size + Industry", "Usage": 45, "Success Rate": 0.88, "Avg Results": 25},
+            {"Strategy": "Pain Point Targeting", "Usage": 38, "Success Rate": 0.82, "Avg Results": 18},
+            {"Strategy": "Technology Stack", "Usage": 32, "Success Rate": 0.75, "Avg Results": 22},
+            {"Strategy": "Location + Size", "Usage": 28, "Success Rate": 0.79, "Avg Results": 15},
+            {"Strategy": "Decision Maker Role", "Usage": 25, "Success Rate": 0.85, "Avg Results": 12}
+        ])
+        
+        # Strategy usage and success
+        fig = px.scatter(
+            strategies_data,
+            x="Usage",
+            y="Success Rate",
+            size="Avg Results",
+            hover_name="Strategy",
+            title="Search Strategy Effectiveness",
+            labels={"Usage": "Times Used", "Success Rate": "Success Rate", "Avg Results": "Average Results"}
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Recent discovery sessions
+        st.subheader("Recent Discovery Sessions")
+        
+        # Mock recent sessions data
+        recent_sessions = pd.DataFrame([
+            {
+                "Session ID": "DISCOVERY_001",
+                "ICP Profile": "Mid-size SaaS",
+                "Leads Found": 45,
+                "Leads Validated": 32,
+                "Discovery Time": "38.5s",
+                "Status": "Completed",
+                "Created": "2024-01-15 14:30"
+            },
+            {
+                "Session ID": "DISCOVERY_002",
+                "ICP Profile": "Enterprise Healthcare",
+                "Leads Found": 28,
+                "Leads Validated": 22,
+                "Discovery Time": "42.1s",
+                "Status": "Completed",
+                "Created": "2024-01-15 13:15"
+            },
+            {
+                "Session ID": "DISCOVERY_003",
+                "ICP Profile": "Startup Fintech",
+                "Leads Found": 67,
+                "Leads Validated": 48,
+                "Discovery Time": "35.8s",
+                "Status": "Completed",
+                "Created": "2024-01-15 11:45"
+            },
+            {
+                "Session ID": "DISCOVERY_004",
+                "ICP Profile": "Mid-size E-commerce",
+                "Leads Found": 0,
+                "Leads Validated": 0,
+                "Discovery Time": "N/A",
+                "Status": "Failed",
+                "Created": "2024-01-15 10:20"
+            }
+        ])
+        
+        st.dataframe(recent_sessions, use_container_width=True)
+        
+        # Lead discovery insights and recommendations
+        st.subheader("Insights & Recommendations")
+        
+        insights = [
+            "Web Search is the most effective data source, contributing to 36% of all discovered leads",
+            "Company Size + Industry strategy has the highest success rate at 88%",
+            "Average discovery time has decreased by 15% over the past month",
+            "Validation rate is above target at 70%, indicating good ICP profile quality",
+            "LinkedIn shows strong performance for B2B lead discovery with 78% success rate"
+        ]
+        
+        recommendations = [
+            "Increase usage of Company Size + Industry strategy for better results",
+            "Consider expanding Web Search capabilities with additional search engines",
+            "Optimize Twitter and Facebook strategies to improve success rates",
+            "Implement caching for frequently used search queries to reduce discovery time",
+            "Add more industry-specific data sources to improve lead diversity"
+        ]
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.markdown("**Key Insights:**")
+            for i, insight in enumerate(insights, 1):
+                st.write(f"{i}. {insight}")
+        
+        with col2:
+            st.markdown("**Recommendations:**")
+            for i, rec in enumerate(recommendations, 1):
+                st.write(f"{i}. {rec}")
 
-def main():
+async def main():
     """Main function to run the AI Insights Dashboard"""
     dashboard = AIInsightsDashboard()
-    dashboard.render_dashboard()
+    await dashboard.render_dashboard()
 
 if __name__ == "__main__":
-    main()
+    import asyncio
+    asyncio.run(main())

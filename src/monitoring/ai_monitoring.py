@@ -46,7 +46,20 @@ class AIMonitoring:
             "system_memory_usage": 0.0,
             "redis_connections": 0,
             "active_workflows": 0,
-            "cache_hit_rate": 0.0
+            "cache_hit_rate": 0.0,
+            # Lead discovery metrics
+            "lead_discovery_sessions": 0,
+            "leads_discovered_total": 0,
+            "leads_validated_total": 0,
+            "lead_validation_rate": 0.0,
+            "average_discovery_time": 0.0,
+            "search_strategies_generated": 0,
+            "data_sources_used": 0,
+            "lead_quality_distribution": {
+                "high_quality": 0,
+                "medium_quality": 0,
+                "low_quality": 0
+            }
         }
     
     async def start_monitoring(self):
@@ -523,6 +536,248 @@ class AIMonitoring:
             
         except Exception as e:
             logger.error(f"Error resolving alert: {str(e)}")
+    
+    # Lead Discovery Monitoring Methods
+    
+    async def track_discovery_session(self, session_id: str, metrics: Dict[str, Any]):
+        """Track lead discovery session metrics"""
+        try:
+            # Update session metrics
+            self.metrics["lead_discovery_sessions"] += 1
+            self.metrics["leads_discovered_total"] += metrics.get("leads_found", 0)
+            self.metrics["leads_validated_total"] += metrics.get("leads_validated", 0)
+            
+            # Update validation rate
+            if self.metrics["leads_discovered_total"] > 0:
+                self.metrics["lead_validation_rate"] = (
+                    self.metrics["leads_validated_total"] / 
+                    self.metrics["leads_discovered_total"]
+                )
+            
+            # Update discovery time
+            discovery_time = metrics.get("discovery_time", 0)
+            if discovery_time > 0:
+                current_avg = self.metrics["average_discovery_time"]
+                total_sessions = self.metrics["lead_discovery_sessions"]
+                self.metrics["average_discovery_time"] = (
+                    (current_avg * (total_sessions - 1) + discovery_time) / total_sessions
+                )
+            
+            # Update quality distribution
+            quality_dist = metrics.get("quality_distribution", {})
+            if quality_dist:
+                self.metrics["lead_quality_distribution"]["high_quality"] += quality_dist.get("high_quality", 0)
+                self.metrics["lead_quality_distribution"]["medium_quality"] += quality_dist.get("medium_quality", 0)
+                self.metrics["lead_quality_distribution"]["low_quality"] += quality_dist.get("low_quality", 0)
+            
+            # Store session metrics in Redis
+            session_key = f"discovery_session:{session_id}"
+            session_data = {
+                "session_id": session_id,
+                "timestamp": datetime.now().isoformat(),
+                "metrics": metrics
+            }
+            self.redis_client.setex(
+                session_key, 
+                86400,  # 24 hours
+                json.dumps(session_data)
+            )
+            
+            logger.info(f"Tracked discovery session {session_id}: {metrics.get('leads_found', 0)} leads found")
+            
+        except Exception as e:
+            logger.error(f"Error tracking discovery session: {str(e)}")
+    
+    async def track_lead_quality(self, leads: List[Dict[str, Any]], scores: List[float]):
+        """Track lead quality metrics"""
+        try:
+            if not leads or not scores:
+                return
+            
+            # Calculate quality distribution
+            high_quality = len([s for s in scores if s >= 0.8])
+            medium_quality = len([s for s in scores if 0.5 <= s < 0.8])
+            low_quality = len([s for s in scores if s < 0.5])
+            
+            # Update metrics
+            self.metrics["lead_quality_distribution"]["high_quality"] += high_quality
+            self.metrics["lead_quality_distribution"]["medium_quality"] += medium_quality
+            self.metrics["lead_quality_distribution"]["low_quality"] += low_quality
+            
+            # Store quality metrics
+            quality_key = f"lead_quality:{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            quality_data = {
+                "timestamp": datetime.now().isoformat(),
+                "total_leads": len(leads),
+                "high_quality": high_quality,
+                "medium_quality": medium_quality,
+                "low_quality": low_quality,
+                "average_score": sum(scores) / len(scores) if scores else 0,
+                "scores": scores
+            }
+            self.redis_client.setex(quality_key, 86400, json.dumps(quality_data))
+            
+            logger.info(f"Tracked lead quality: {high_quality} high, {medium_quality} medium, {low_quality} low quality")
+            
+        except Exception as e:
+            logger.error(f"Error tracking lead quality: {str(e)}")
+    
+    async def track_search_strategy(self, strategy_name: str, strategy_type: str, 
+                                  results_count: int, success_rate: float):
+        """Track search strategy performance"""
+        try:
+            # Update metrics
+            self.metrics["search_strategies_generated"] += 1
+            
+            # Store strategy metrics
+            strategy_key = f"search_strategy:{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            strategy_data = {
+                "timestamp": datetime.now().isoformat(),
+                "strategy_name": strategy_name,
+                "strategy_type": strategy_type,
+                "results_count": results_count,
+                "success_rate": success_rate
+            }
+            self.redis_client.setex(strategy_key, 86400, json.dumps(strategy_data))
+            
+            logger.info(f"Tracked search strategy {strategy_name}: {results_count} results, {success_rate:.2f} success rate")
+            
+        except Exception as e:
+            logger.error(f"Error tracking search strategy: {str(e)}")
+    
+    async def track_data_source_usage(self, source_name: str, source_type: str, 
+                                    leads_found: int, success: bool):
+        """Track data source usage"""
+        try:
+            # Update metrics
+            self.metrics["data_sources_used"] += 1
+            
+            # Store data source metrics
+            source_key = f"data_source:{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            source_data = {
+                "timestamp": datetime.now().isoformat(),
+                "source_name": source_name,
+                "source_type": source_type,
+                "leads_found": leads_found,
+                "success": success
+            }
+            self.redis_client.setex(source_key, 86400, json.dumps(source_data))
+            
+            logger.info(f"Tracked data source {source_name}: {leads_found} leads found, success: {success}")
+            
+        except Exception as e:
+            logger.error(f"Error tracking data source usage: {str(e)}")
+    
+    async def get_lead_discovery_analytics(self) -> Dict[str, Any]:
+        """Get lead discovery analytics"""
+        try:
+            # Get recent discovery sessions
+            pattern = "discovery_session:*"
+            session_keys = self.redis_client.keys(pattern)
+            
+            sessions_data = []
+            for key in session_keys:
+                try:
+                    data = self.redis_client.get(key)
+                    if data:
+                        session_data = json.loads(data)
+                        sessions_data.append(session_data)
+                except Exception as e:
+                    logger.warning(f"Error processing session {key}: {str(e)}")
+            
+            # Calculate analytics
+            total_sessions = len(sessions_data)
+            total_leads_found = sum(s.get("metrics", {}).get("leads_found", 0) for s in sessions_data)
+            total_leads_validated = sum(s.get("metrics", {}).get("leads_validated", 0) for s in sessions_data)
+            
+            # Calculate average discovery time
+            discovery_times = [s.get("metrics", {}).get("discovery_time", 0) for s in sessions_data]
+            avg_discovery_time = sum(discovery_times) / len(discovery_times) if discovery_times else 0
+            
+            # Calculate validation rate
+            validation_rate = total_leads_validated / total_leads_found if total_leads_found > 0 else 0
+            
+            # Get quality distribution
+            quality_dist = self.metrics["lead_quality_distribution"]
+            
+            analytics = {
+                "total_sessions": total_sessions,
+                "total_leads_found": total_leads_found,
+                "total_leads_validated": total_leads_validated,
+                "validation_rate": validation_rate,
+                "average_discovery_time": avg_discovery_time,
+                "quality_distribution": quality_dist,
+                "search_strategies_generated": self.metrics["search_strategies_generated"],
+                "data_sources_used": self.metrics["data_sources_used"],
+                "recent_sessions": sessions_data[-10:] if sessions_data else []  # Last 10 sessions
+            }
+            
+            return analytics
+            
+        except Exception as e:
+            logger.error(f"Error getting lead discovery analytics: {str(e)}")
+            return {"error": str(e)}
+    
+    async def get_lead_quality_trends(self, days: int = 7) -> Dict[str, Any]:
+        """Get lead quality trends over time"""
+        try:
+            # Get quality data for the last N days
+            end_date = datetime.now()
+            start_date = end_date - timedelta(days=days)
+            
+            pattern = "lead_quality:*"
+            quality_keys = self.redis_client.keys(pattern)
+            
+            quality_data = []
+            for key in quality_keys:
+                try:
+                    data = self.redis_client.get(key)
+                    if data:
+                        quality_entry = json.loads(data)
+                        entry_time = datetime.fromisoformat(quality_entry["timestamp"])
+                        
+                        if start_date <= entry_time <= end_date:
+                            quality_data.append(quality_entry)
+                except Exception as e:
+                    logger.warning(f"Error processing quality data {key}: {str(e)}")
+            
+            # Sort by timestamp
+            quality_data.sort(key=lambda x: x["timestamp"])
+            
+            # Calculate trends
+            trends = {
+                "daily_quality": [],
+                "average_scores": [],
+                "quality_ratios": []
+            }
+            
+            for entry in quality_data:
+                daily_quality = {
+                    "date": entry["timestamp"][:10],  # YYYY-MM-DD
+                    "high_quality": entry["high_quality"],
+                    "medium_quality": entry["medium_quality"],
+                    "low_quality": entry["low_quality"],
+                    "total_leads": entry["total_leads"]
+                }
+                trends["daily_quality"].append(daily_quality)
+                trends["average_scores"].append(entry["average_score"])
+                
+                # Calculate quality ratios
+                total = entry["total_leads"]
+                if total > 0:
+                    quality_ratios = {
+                        "date": entry["timestamp"][:10],
+                        "high_ratio": entry["high_quality"] / total,
+                        "medium_ratio": entry["medium_quality"] / total,
+                        "low_ratio": entry["low_quality"] / total
+                    }
+                    trends["quality_ratios"].append(quality_ratios)
+            
+            return trends
+            
+        except Exception as e:
+            logger.error(f"Error getting lead quality trends: {str(e)}")
+            return {"error": str(e)}
     
     async def export_metrics(self, start_date: datetime, end_date: datetime) -> Dict[str, Any]:
         """Export metrics for a date range"""

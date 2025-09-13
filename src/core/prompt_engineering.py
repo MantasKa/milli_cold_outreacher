@@ -261,6 +261,277 @@ Provide your validation in JSON format:
     "confidence": "number"
 }}
 """
+            ),
+            
+            # Lead Discovery Templates
+            "lead_discovery": PromptTemplate(
+                strategy=PromptStrategy.CHAIN_OF_THOUGHT,
+                template="""
+You are an expert lead generation specialist. Your task is to generate comprehensive search strategies to find potential leads based on an ICP profile.
+
+ICP Profile:
+{icp_profile}
+
+Your task is to create search strategies for the following categories:
+
+1. Company Search Strategies:
+   - Generate web search queries to find companies matching the ICP
+   - Include industry-specific terms, company size indicators, and location filters
+   - Consider technology stack and pain point targeting
+
+2. Contact Discovery Strategies:
+   - Create queries to find decision makers and key contacts
+   - Include role-specific searches (CTO, VP Engineering, etc.)
+   - Consider LinkedIn and other professional networks
+
+3. Industry-Specific Strategies:
+   - Generate industry database searches
+   - Include trade association and directory searches
+   - Consider industry-specific platforms and forums
+
+4. Pain Point Targeting Strategies:
+   - Create searches around specific pain points
+   - Include problem-solving and solution-seeking queries
+   - Consider discussion forums and Q&A platforms
+
+For each strategy, provide:
+- Strategy name and type
+- Specific search queries
+- Expected results and success criteria
+- Platform recommendations
+- Search parameters and filters
+
+Format your response as JSON with the following structure:
+{{
+    "web": [
+        {{
+            "strategy_name": "<strategy name>",
+            "queries": ["<query1>", "<query2>", "<query3>"],
+            "platform": "web_search",
+            "expected_results": <number>,
+            "success_criteria": "<criteria>"
+        }}
+    ],
+    "social": [
+        {{
+            "strategy_name": "<strategy name>",
+            "queries": ["<query1>", "<query2>", "<query3>"],
+            "platform": "linkedin",
+            "expected_results": <number>,
+            "success_criteria": "<criteria>"
+        }}
+    ],
+    "industry": [
+        {{
+            "strategy_name": "<strategy name>",
+            "queries": ["<query1>", "<query2>", "<query3>"],
+            "platform": "industry_database",
+            "expected_results": <number>,
+            "success_criteria": "<criteria>"
+        }}
+    ]
+}}
+                """
+            ),
+            
+            "lead_validation": PromptTemplate(
+                strategy=PromptStrategy.FEW_SHOT,
+                template="""
+You are an expert lead validation specialist. Your task is to validate discovered leads against an ICP profile and assign quality scores.
+
+ICP Profile:
+{icp_profile}
+
+Lead to Validate:
+{lead}
+
+Validation Criteria:
+1. Company Size Match (exact match = 1.0, close = 0.8, different = 0.3)
+2. Industry Alignment (exact = 1.0, related = 0.7, different = 0.2)
+3. Location Match (exact = 1.0, same region = 0.6, different = 0.3)
+4. Pain Point Relevance (high = 1.0, medium = 0.6, low = 0.3)
+5. Decision Maker Availability (available = 1.0, partial = 0.6, none = 0.2)
+6. Technology Stack Match (exact = 1.0, partial = 0.7, different = 0.3)
+7. Contact Information Quality (complete = 1.0, partial = 0.6, minimal = 0.3)
+
+Examples of validation scoring:
+
+Example 1:
+- ICP: Mid-size SaaS companies, CTOs, scaling challenges
+- Lead: TechCorp (200 employees, SaaS, CTO available, scaling issues)
+- Score: 0.95 (excellent match)
+
+Example 2:
+- ICP: Enterprise healthcare, VPs, compliance needs
+- Lead: MedStart (50 employees, healthcare, compliance officer available)
+- Score: 0.75 (good match, size difference)
+
+Example 3:
+- ICP: Mid-size fintech, CTOs, security concerns
+- Lead: RetailCorp (500 employees, retail, no tech contact)
+- Score: 0.25 (poor match, wrong industry)
+
+Please validate the lead and provide:
+1. Overall validation score (0-1)
+2. Individual criteria scores
+3. Validation reasoning
+4. Quality indicators
+5. Recommendations for improvement
+
+Format your response as JSON:
+{{
+    "validation_score": <number>,
+    "criteria_scores": {{
+        "company_size": <number>,
+        "industry": <number>,
+        "location": <number>,
+        "pain_points": <number>,
+        "decision_makers": <number>,
+        "technology": <number>,
+        "contact_info": <number>
+    }},
+    "reasoning": "<detailed explanation>",
+    "quality_indicators": {{
+        "has_website": <boolean>,
+        "has_contacts": <boolean>,
+        "has_description": <boolean>,
+        "has_location": <boolean>,
+        "has_industry": <boolean>
+    }},
+    "recommendations": ["<recommendation1>", "<recommendation2>"],
+    "is_valid": <boolean>
+}}
+                """
+            ),
+            
+            "search_strategy_generation": PromptTemplate(
+                strategy=PromptStrategy.REACT,
+                template="""
+You are an expert search strategy generator. Your task is to create intelligent search strategies for lead discovery.
+
+ICP Profile:
+{icp_profile}
+
+Search Parameters:
+{search_parameters}
+
+Think step by step:
+
+1. Analyze the ICP profile to understand:
+   - Target industry and company characteristics
+   - Decision maker roles and responsibilities
+   - Pain points and challenges
+   - Technology preferences
+   - Geographic preferences
+
+2. Consider different search approaches:
+   - Web search engines (Google, DuckDuckGo, Bing)
+   - Social media platforms (LinkedIn, Twitter, Facebook)
+   - Industry databases and directories
+   - Professional networks and forums
+   - Company databases and APIs
+
+3. Generate specific search queries for each platform:
+   - Use industry-specific terminology
+   - Include company size indicators
+   - Add location filters
+   - Incorporate pain point keywords
+   - Include technology stack terms
+
+4. Optimize queries for each platform:
+   - Web search: Use search operators and keywords
+   - Social media: Include hashtags and platform-specific terms
+   - Industry databases: Use industry terminology
+   - Professional networks: Focus on role-based searches
+
+5. Set success criteria and expected results for each strategy
+
+Format your response as JSON with comprehensive search strategies:
+{{
+    "strategies": [
+        {{
+            "name": "<strategy name>",
+            "type": "<web|social|industry|api>",
+            "platform": "<specific platform>",
+            "queries": ["<query1>", "<query2>", "<query3>"],
+            "parameters": {{
+                "max_results": <number>,
+                "filters": {<filters>},
+                "sort_by": "<relevance|date|popularity>"
+            }},
+            "expected_results": <number>,
+            "success_criteria": "<criteria>",
+            "optimization_notes": "<notes>"
+        }}
+    ],
+    "overall_approach": "<summary of approach>",
+    "expected_total_results": <number>,
+    "quality_threshold": <number>
+}}
+                """
+            ),
+            
+            "lead_ranking": PromptTemplate(
+                strategy=PromptStrategy.SELF_CONSISTENCY,
+                template="""
+You are an expert lead ranking specialist. Your task is to rank discovered leads by their fit with an ICP profile.
+
+ICP Profile:
+{icp_profile}
+
+Leads to Rank:
+{leads}
+
+Ranking Criteria:
+1. ICP Fit Score (0-10): How well does the lead match the ICP profile?
+2. Company Size Match (0-10): Does the company size align with target?
+3. Industry Alignment (0-10): Is the industry a good match?
+4. Pain Point Relevance (0-10): Do they have the identified pain points?
+5. Decision Maker Availability (0-10): Are key contacts available?
+6. Overall Quality (0-10): Data completeness and accuracy
+7. Contact Information (0-10): Quality and completeness of contact details
+8. Engagement Potential (0-10): Likelihood of engagement
+
+For each lead, provide:
+1. Individual scores for each criteria
+2. Overall ranking score
+3. Ranking position
+4. Reasoning for the ranking
+5. Key strengths and weaknesses
+6. Recommendations for improvement
+
+Format your response as JSON:
+{{
+    "ranked_leads": [
+        {{
+            "company_name": "<name>",
+            "ranking_position": <number>,
+            "overall_score": <number>,
+            "criteria_scores": {{
+                "icp_fit": <number>,
+                "company_size": <number>,
+                "industry": <number>,
+                "pain_points": <number>,
+                "decision_makers": <number>,
+                "quality": <number>,
+                "contact_info": <number>,
+                "engagement": <number>
+            }},
+            "reasoning": "<explanation>",
+            "strengths": ["<strength1>", "<strength2>"],
+            "weaknesses": ["<weakness1>", "<weakness2>"],
+            "recommendations": ["<rec1>", "<rec2>"]
+        }}
+    ],
+    "ranking_summary": {{
+        "total_leads": <number>,
+        "high_quality": <number>,
+        "medium_quality": <number>,
+        "low_quality": <number>,
+        "average_score": <number>
+    }}
+}}
+                """
             )
         }
     
