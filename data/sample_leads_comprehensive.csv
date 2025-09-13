@@ -1,0 +1,31 @@
+first_name,last_name,email,company_name,phone,job_title,industry,company_size,location,linkedin_url,company_domain
+John,Smith,john.smith@techstartup.io,+1-555-0101,CEO,Technology,25,United States,https://linkedin.com/in/johnsmith,techstartup.io
+Sarah,Johnson,sarah.j@healthcareplus.com,+1-555-0102,VP of Sales,Healthcare,150,Canada,https://linkedin.com/in/sarahjohnson,healthcareplus.com
+Michael,Chen,m.chen@fintechsolutions.com,+1-555-0103,CTO,Finance,80,United States,https://linkedin.com/in/michaelchen,fintechsolutions.com
+Emily,Davis,emily.davis@retailcorp.com,+1-555-0104,Marketing Director,Retail,300,United Kingdom,https://linkedin.com/in/emilydavis,retailcorp.com
+David,Wilson,david.wilson@manufacturingco.com,+1-555-0105,Operations Manager,Manufacturing,500,Germany,https://linkedin.com/in/davidwilson,manufacturingco.com
+Lisa,Brown,lisa.brown@edutech.com,+1-555-0106,Head of Product,Education,120,United States,https://linkedin.com/in/lisabrown,edutech.com
+Robert,Taylor,robert.taylor@realestatepros.com,+1-555-0107,Managing Partner,Real Estate,45,Canada,https://linkedin.com/in/roberttaylor,realestatepros.com
+Jennifer,Anderson,j.anderson@consultingfirm.com,+1-555-0108,Senior Partner,Consulting,75,United States,https://linkedin.com/in/jenniferanderson,consultingfirm.com
+Mark,Martinez,mark.martinez@ecommercehub.com,+1-555-0109,VP of Growth,E-commerce,200,United States,https://linkedin.com/in/markmartinez,ecommercehub.com
+Amanda,Thompson,amanda.thompson@saasplatform.com,+1-555-0110,Chief Revenue Officer,SaaS,180,United States,https://linkedin.com/in/amandathompson,saasplatform.com
+James,White,james.white@nonprofit.org,+1-555-0111,Executive Director,Non-profit,60,Canada,https://linkedin.com/in/jameswhite,nonprofit.org
+Rachel,Garcia,rachel.garcia@government.gov,+1-555-0112,IT Director,Government,1000,United States,https://linkedin.com/in/rachelgarcia,government.gov
+Kevin,Lee,kevin.lee@energycorp.com,+1-555-0113,VP of Operations,Energy,400,United States,https://linkedin.com/in/kevinlee,energycorp.com
+Michelle,Clark,michelle.clark@transportlogistics.com,+1-555-0114,Logistics Manager,Transportation,250,United Kingdom,https://linkedin.com/in/michelleclark,transportlogistics.com
+Daniel,Rodriguez,daniel.rodriguez@mediacompany.com,+1-555-0115,Content Director,Media,90,United States,https://linkedin.com/in/danielrodriguez,mediacompany.com
+Jessica,Moore,jessica.moore@entertainmentgroup.com,+1-555-0116,VP of Marketing,Entertainment,350,United States,https://linkedin.com/in/jessicamoore,entertainmentgroup.com
+Christopher,Hall,chris.hall@sportsagency.com,+1-555-0117,Managing Director,Sports,40,Canada,https://linkedin.com/in/christopherhall,sportsagency.com
+Ashley,Allen,ashley.allen@foodbeverage.com,+1-555-0118,Operations Director,Food & Beverage,180,United States,https://linkedin.com/in/ashleyallen,foodbeverage.com
+Matthew,Young,matt.young@startupaccelerator.com,+1-555-0119,Managing Partner,Technology,15,United States,https://linkedin.com/in/matthewyoung,startupaccelerator.com
+Stephanie,King,stephanie.king@enterprisecorp.com,+1-555-0120,VP of Sales,Technology,800,United States,https://linkedin.com/in/stephanieking,enterprisecorp.com
+Ryan,Wright,ryan.wright@midmarket.com,+1-555-0121,Sales Director,Manufacturing,150,United States,https://linkedin.com/in/ryanwright,midmarket.com
+Nicole,Lopez,nicole.lopez@smallbiz.com,+1-555-0122,Owner,Retail,8,United States,https://linkedin.com/in/nicolelopez,smallbiz.com
+Brandon,Hill,brandon.hill@techunicorn.com,+1-555-0123,VP of Engineering,Technology,1200,United States,https://linkedin.com/in/brandonhill,techunicorn.com
+Megan,Scott,megan.scott@healthtech.com,+1-555-0124,Chief Medical Officer,Healthcare,300,Canada,https://linkedin.com/in/meganscott,healthtech.com
+Tyler,Green,tyler.green@fintechstartup.com,+1-555-0125,Founder,Finance,12,United States,https://linkedin.com/in/tylergreen,fintechstartup.com
+Samantha,Adams,samantha.adams@retailchain.com,+1-555-0126,Regional Manager,Retail,500,United Kingdom,https://linkedin.com/in/samanthaadams,retailchain.com
+Justin,Baker,justin.baker@automotive.com,+1-555-0127,VP of Manufacturing,Manufacturing,1200,Germany,https://linkedin.com/in/justinbaker,automotive.com
+Lauren,Gonzalez,lauren.gonzalez@edtech.com,+1-555-0128,Head of Sales,Education,80,United States,https://linkedin.com/in/laurengonzalez,edtech.com
+Andrew,Nelson,andrew.nelson@propdev.com,+1-555-0129,Development Director,Real Estate,120,United States,https://linkedin.com/in/andrewnelson,propdev.com
+Kayla,Carter,kayla.carter@strategyconsulting.com,+1-555-0130,Principal,Consulting,200,Canada,https://linkedin.com/in/kaylacarter,strategyconsulting.com

@@ -1,0 +1,11 @@
+first_name,last_name,email,company_name,phone,job_title,industry,company_size,location,linkedin_url
+Alex,Thompson,alex@saasstartup.com,+1-555-0201,CEO,Technology,15,United States,https://linkedin.com/in/alexthompson
+Maria,Rodriguez,maria@healthtech.com,+1-555-0202,CTO,Healthcare,45,United States,https://linkedin.com/in/mariarodriguez
+Tom,Wilson,tom@fintech.io,+1-555-0203,VP of Sales,Finance,80,Canada,https://linkedin.com/in/tomwilson
+Lisa,Chen,lisa@retailtech.com,+1-555-0204,Marketing Director,Retail,120,United States,https://linkedin.com/in/lisachen
+James,Anderson,james@edtech.com,+1-555-0205,Head of Product,Education,60,United States,https://linkedin.com/in/jamesanderson
+Sarah,Martinez,sarah@consulting.com,+1-555-0206,Managing Partner,Consulting,35,Canada,https://linkedin.com/in/sarahmartinez
+Mike,Davis,mike@ecommerce.com,+1-555-0207,VP of Growth,E-commerce,200,United States,https://linkedin.com/in/mikedavis
+Emma,Johnson,emma@saasplatform.com,+1-555-0208,Chief Revenue Officer,SaaS,150,United States,https://linkedin.com/in/emmajohnson
+Chris,Brown,chris@nonprofit.org,+1-555-0209,Executive Director,Non-profit,25,United States,https://linkedin.com/in/chrisbrown
+Anna,Taylor,anna@government.gov,+1-555-0210,IT Director,Government,500,Canada,https://linkedin.com/in/annataylor

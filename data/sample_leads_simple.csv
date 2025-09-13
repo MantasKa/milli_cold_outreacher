@@ -1,0 +1,6 @@
+first_name,last_name,email,company_name,phone,job_title,industry,company_size,location
+John,Doe,john@acmecorp.com,Acme Corp,+1-555-0123,CEO,Technology,50,United States
+Jane,Smith,jane@techinc.com,Tech Inc,+1-555-0124,CTO,Technology,100,Canada
+Mike,Johnson,mike@startupllc.com,Startup LLC,+1-555-0125,VP Sales,SaaS,25,United States
+Sarah,Williams,sarah@bigcorp.com,Big Corp,+1-555-0126,Marketing Director,Manufacturing,500,United Kingdom
+David,Brown,david@smallbiz.com,Small Biz,+1-555-0127,Owner,Retail,10,United States

@@ -1,0 +1,28 @@
+
+## Tech Stack
+- **Frontend**: Streamlit for rapid prototyping
+- **Backend**: Python
+- **AI/ML**: OpenAI API, LangChain, or similar
+- **Data**: SQLite/PostgreSQL for lead management
+- **Integrations**: Email APIs, CRM APIs, Calendar APIs
+
+
+## Development Guidelines
+
+### Code Style
+- Follow PEP 8 for Python code
+- Use type hints for all function parameters and return values
+- Write docstrings for all classes and functions
+- Use meaningful variable and function names
+- Keep functions small and focused (max 50 lines)
+- Use dataclasses for data models
+
+### Streamlit Best Practices
+- Use `st.set_page_config()` at the top of main.py
+- Organize UI into logical components in `ui/components/`
+- Use `st.session_state` for maintaining state across pages
+- Implement proper error handling with `st.error()`
+- Use `st.cache_data` for expensive operations
+- Follow Streamlit's layout guidelines (sidebar, columns, etc.)
+
+Remember: This is a prototype focused on rapid iteration and validation. Prioritize functionality over perfection, but maintain code quality for future scaling.
