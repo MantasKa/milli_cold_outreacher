@@ -9,7 +9,7 @@ from src.data.database import db_manager
 from src.data.models import ICPProfile, User
 from src.utils.logging_config import get_logger
 from src.core.icp_service import icp_service
-from src.core.ai_icp_service import ai_icp_service, AISuggestion, ICPAnalysis
+from src.core.ai_icp_service import ai_icp_service
 
 logger = get_logger(__name__)
 
@@ -87,10 +87,24 @@ class ICPWizard:
         # ICP Builder
         st.subheader("🎯 ICP Builder")
         
+        # Reset Form Button
+        col1, col2 = st.columns([1, 4])
+        
+        with col1:
+            if st.button("🔄 Reset Form", help="Clear all form data"):
+                # Clear relevant session state
+                keys_to_clear = [key for key in st.session_state.keys() if key.startswith(('suggested_', 'ai_', 'enhanced_'))]
+                for key in keys_to_clear:
+                    del st.session_state[key]
+                st.rerun()
+        
+        st.divider()
+        
         # Create new ICP profile
         st.subheader("Create New ICP Profile")
         
         with st.form("icp_wizard_form"):
+            
             # Step 1: Basic Information
             st.markdown("### Step 1: Basic Information")
             
@@ -109,9 +123,10 @@ class ICPWizard:
                     help="Select the main industry your ideal customers are in"
                 )
                 
-                # AI Industry Insights
-                if industry:
-                    self._show_industry_insights(industry)
+            
+            st.divider()
+            
+            # AI Suggestions Section - handled in the main AI generation flow above
             
             st.divider()
             
@@ -154,10 +169,6 @@ class ICPWizard:
             # Step 4: Job Titles & Roles
             st.markdown("### Step 4: Target Job Titles & Roles")
             
-            # Show AI suggestions for job titles
-            if 'suggested_job_titles' in st.session_state and st.session_state['suggested_job_titles']:
-                st.info(f"💡 **AI Suggested Job Titles:** {', '.join(st.session_state['suggested_job_titles'])}")
-            
             job_titles = st.multiselect(
                 "Target Job Titles",
                 self.job_titles,
@@ -179,10 +190,6 @@ class ICPWizard:
             
             # Step 5: Pain Points
             st.markdown("### Step 5: Pain Points & Challenges")
-            
-            # Show AI suggestions for pain points
-            if 'suggested_pain_points' in st.session_state and st.session_state['suggested_pain_points']:
-                st.info(f"💡 **AI Suggested Pain Points:** {', '.join(st.session_state['suggested_pain_points'])}")
             
             pain_points = st.multiselect(
                 "Primary Pain Points",
@@ -215,10 +222,6 @@ class ICPWizard:
                 )
             
             with col2:
-                # Show AI suggestions for technology stack
-                if 'suggested_technologies' in st.session_state and st.session_state['suggested_technologies']:
-                    st.info(f"💡 **AI Suggested Technologies:** {', '.join(st.session_state['suggested_technologies'])}")
-                
                 technology_stack = st.multiselect(
                     "Current Technology Stack",
                     self.technologies,
@@ -262,7 +265,7 @@ class ICPWizard:
                     
                     if success:
                         # Show detailed success message
-                        st.success(f"✅ ICP Profile '{profile_name}' created successfully!")
+                        st.success(f"✅ ICP Profile '{icp_data['name']}' created successfully!")
                         
                         # Show profile details
                         with st.expander("📋 Profile Details", expanded=True):
@@ -279,9 +282,6 @@ class ICPWizard:
                         
                         # Generate and display AI filtering prompt
                         self._render_ai_filtering_prompt(icp_data)
-                        
-                        # Verify database save
-                        self._verify_database_save(profile_name)
                         
                         st.rerun()
                     else:
@@ -530,235 +530,12 @@ class ICPWizard:
             logger.error(f"Error testing database connection: {e}")
             st.error(f"❌ **Connection Test Error:** {e}")
     
-    def _render_ai_suggestions_controls(self) -> None:
-        """Render AI suggestions controls (inside expander)."""
-        st.markdown("### 🧠 Get AI-Powered ICP Suggestions")
-        st.markdown("Let AI help you build a more effective ICP profile based on industry best practices.")
-        
-        # Check AI configuration and show warning if needed
-        if not ai_icp_service.is_configured:
-            st.warning(ai_icp_service._show_configuration_warning())
-            st.info("💡 **Limited Mode**: You can still use industry-specific suggestions below.")
-        
-        col1, col2 = st.columns([2, 1])
-        
-        with col1:
-            ai_industry = st.selectbox(
-                "Select Industry for AI Analysis",
-                [""] + self.industries,
-                key="ai_industry_select",
-                help="Choose an industry to get AI-powered suggestions"
-            )
-        
-        with col2:
-            if st.button("🤖 Get AI Suggestions", key="get_ai_suggestions"):
-                if ai_industry:
-                    with st.spinner("AI is analyzing your industry and generating suggestions..."):
-                        suggestions = ai_icp_service.generate_icp_suggestions(ai_industry)
-                        st.session_state['ai_suggestions'] = suggestions
-                        st.session_state['ai_industry'] = ai_industry
-                        st.rerun()  # Refresh to show suggestions
-                else:
-                    st.warning("Please select an industry first")
     
-    def _render_ai_suggestions_display(self) -> None:
-        """Render AI suggestions display (outside expander)."""
-        # Display AI suggestions
-        if 'ai_suggestions' in st.session_state:
-            suggestions = st.session_state['ai_suggestions']
-            
-            # Ensure suggestions is a list and not None
-            if not isinstance(suggestions, list):
-                suggestions = []
-            
-            if suggestions and len(suggestions) > 0:
-                st.markdown("### 💡 AI Suggestions")
-                
-                try:
-                    for i, suggestion in enumerate(suggestions):
-                        # Ensure suggestion has required attributes
-                        if not hasattr(suggestion, 'category') or not hasattr(suggestion, 'confidence'):
-                            continue
-                            
-                        with st.expander(f"🎯 {suggestion.category} - Confidence: {suggestion.confidence:.0%}"):
-                            st.write(f"**Suggestion:** {suggestion.suggestion}")
-                            st.write(f"**Reasoning:** {suggestion.reasoning}")
-                            
-                            # Add apply button
-                            if st.button(f"Apply Suggestion", key=f"apply_suggestion_{i}"):
-                                self._apply_ai_suggestion(suggestion)
-                                st.success("Suggestion applied! Check the form below.")
-                                st.rerun()
-                except Exception as e:
-                    logger.error(f"Error displaying AI suggestions: {e}")
-                    st.error("Error displaying AI suggestions. Please try again.")
-            else:
-                st.info("No AI suggestions available. This may be due to AI configuration issues.")
     
-    def _show_industry_insights(self, industry: str) -> None:
-        """Show AI-powered industry insights."""
-        try:
-            # Get industry-specific insights
-            insights = ai_icp_service.industry_insights.get(industry, {})
-            
-            if insights:
-                with st.container():
-                    st.info(f"💡 **{industry} Industry Insights**")
-                    
-                    if insights.get("common_pain_points"):
-                        st.write("**Common Pain Points:**")
-                        for pain_point in insights["common_pain_points"][:3]:
-                            st.write(f"• {pain_point}")
-                    
-                    if insights.get("typical_roles"):
-                        st.write("**Key Decision Makers:**")
-                        for role in insights["typical_roles"][:3]:
-                            st.write(f"• {role}")
-                    
-                    if insights.get("technologies"):
-                        st.write("**Popular Technologies:**")
-                        for tech in insights["technologies"][:3]:
-                            st.write(f"• {tech}")
-        except Exception as e:
-            logger.error(f"Error showing industry insights: {e}")
     
-    def _apply_ai_suggestion(self, suggestion: AISuggestion) -> None:
-        """Apply an AI suggestion to the form."""
-        # Store the suggestion in session state for the form to use
-        if 'applied_suggestions' not in st.session_state:
-            st.session_state['applied_suggestions'] = []
-        
-        # Add the suggestion to applied suggestions
-        st.session_state['applied_suggestions'].append({
-            'category': suggestion.category,
-            'suggestion': suggestion.suggestion,
-            'reasoning': suggestion.reasoning,
-            'applied_at': datetime.now().strftime("%H:%M:%S")
-        })
-        
-        # Show success message with specific guidance
-        st.success(f"✅ **{suggestion.category} Suggestion Applied!**")
-        st.info(f"💡 **Next Step:** Scroll down to the form and look for the '{suggestion.category}' section to implement: *{suggestion.suggestion}*")
-        
-        # Store suggestion for form pre-population
-        self._store_suggestion_for_form(suggestion)
     
-    def _store_suggestion_for_form(self, suggestion: AISuggestion) -> None:
-        """Store suggestion data for form pre-population."""
-        # Store category-specific suggestions for form enhancement
-        if suggestion.category == "Pain Points":
-            if 'suggested_pain_points' not in st.session_state:
-                st.session_state['suggested_pain_points'] = []
-            # Extract pain point from suggestion text
-            pain_point = suggestion.suggestion.replace("Consider adding '", "").replace("' as a key pain point", "")
-            if pain_point not in st.session_state['suggested_pain_points']:
-                st.session_state['suggested_pain_points'].append(pain_point)
-        
-        elif suggestion.category == "Job Titles":
-            if 'suggested_job_titles' not in st.session_state:
-                st.session_state['suggested_job_titles'] = []
-            # Extract job title from suggestion text
-            job_title = suggestion.suggestion.replace("Add '", "").replace("' to your target job titles", "")
-            if job_title not in st.session_state['suggested_job_titles']:
-                st.session_state['suggested_job_titles'].append(job_title)
-        
-        elif suggestion.category == "Technology":
-            if 'suggested_technologies' not in st.session_state:
-                st.session_state['suggested_technologies'] = []
-            # Extract technology from suggestion text
-            tech = suggestion.suggestion.replace("Consider '", "").replace("' in your technology stack", "")
-            if tech not in st.session_state['suggested_technologies']:
-                st.session_state['suggested_technologies'].append(tech)
     
-    def _show_applied_suggestions(self) -> None:
-        """Show applied suggestions summary."""
-        if 'applied_suggestions' in st.session_state and st.session_state['applied_suggestions']:
-            st.markdown("### 📋 Applied AI Suggestions")
-            
-            for i, suggestion in enumerate(st.session_state['applied_suggestions'][-5:], 1):  # Show last 5
-                with st.container():
-                    col1, col2 = st.columns([4, 1])
-                    with col1:
-                        st.write(f"**{i}. {suggestion['category']}:** {suggestion['suggestion']}")
-                    with col2:
-                        st.write(f"*Applied at {suggestion['applied_at']}*")
-            
-            if len(st.session_state['applied_suggestions']) > 5:
-                st.write(f"*...and {len(st.session_state['applied_suggestions']) - 5} more suggestions*")
-            
-            # Clear suggestions button
-            if st.button("🗑️ Clear Applied Suggestions", key="clear_suggestions"):
-                st.session_state['applied_suggestions'] = []
-                st.session_state.pop('suggested_pain_points', None)
-                st.session_state.pop('suggested_job_titles', None)
-                st.session_state.pop('suggested_technologies', None)
-                st.rerun()
     
-    def _analyze_existing_profile(self, profile_id: int) -> None:
-        """Analyze an existing ICP profile with AI."""
-        try:
-            user = st.session_state.get('user')
-            if not user:
-                st.error("User not authenticated")
-                return
-            
-            # Get profile data
-            profile = icp_service.get_icp_profile(profile_id, user['id'])
-            if not profile:
-                st.error("Profile not found")
-                return
-            
-            # Convert to dict for AI analysis
-            profile_data = {
-                "name": profile.name,
-                "industry": profile.industry,
-                "company_size_min": profile.company_size_min,
-                "company_size_max": profile.company_size_max,
-                "locations": profile.locations or [],
-                "job_titles": profile.job_titles or [],
-                "pain_points": profile.pain_points or [],
-                "budget_range": profile.budget_range,
-                "technology_stack": profile.technology_stack or []
-            }
-            
-            with st.spinner("AI is analyzing your ICP profile..."):
-                analysis = ai_icp_service.analyze_icp_profile(profile_data)
-            
-            # Display analysis
-            st.markdown("### 🔍 AI Analysis Results")
-            
-            col1, col2 = st.columns(2)
-            
-            with col1:
-                if analysis.strengths:
-                    st.success("**Strengths**")
-                    for strength in analysis.strengths:
-                        st.write(f"✅ {strength}")
-                
-                if analysis.weaknesses:
-                    st.error("**Areas for Improvement**")
-                    for weakness in analysis.weaknesses:
-                        st.write(f"⚠️ {weakness}")
-            
-            with col2:
-                if analysis.recommendations:
-                    st.info("**Recommendations**")
-                    for rec in analysis.recommendations:
-                        st.write(f"💡 {rec}")
-                
-                if analysis.market_insights:
-                    st.warning("**Market Insights**")
-                    for insight in analysis.market_insights:
-                        st.write(f"📊 {insight}")
-            
-            if analysis.competitive_advantages:
-                st.markdown("**Competitive Advantages**")
-                for advantage in analysis.competitive_advantages:
-                    st.write(f"🚀 {advantage}")
-                    
-        except Exception as e:
-            logger.error(f"Error analyzing profile: {e}")
-            st.error(f"Error analyzing profile: {e}")
     
     def _render_ai_filtering_prompt(self, icp_data: Dict) -> None:
         """Render AI-generated filtering prompt for lead qualification."""
@@ -815,6 +592,10 @@ class ICPWizard:
             except Exception as e:
                 logger.error(f"Error generating filtering prompt: {e}")
                 st.error(f"Error generating filtering prompt: {e}")
+    
+    
+    
+    
 
 
 def render_icp_builder_page():

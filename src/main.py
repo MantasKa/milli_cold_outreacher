@@ -17,6 +17,7 @@ from src.utils.auth import session_manager
 from src.ui.components.icp_wizard import render_icp_builder_page
 from src.ui.components.lead_management import render_lead_management_page
 from src.ui.components.ai_lead_analysis import render_ai_lead_analysis_page
+from src.ui.components.simple_lead_analysis import render_lead_analysis_interface, render_ai_insights_dashboard
 
 # Configure Streamlit page
 st.set_page_config(
@@ -231,7 +232,7 @@ def show_main_app():
         # Navigation
         page = st.selectbox(
             "Navigate",
-            ["Dashboard", "ICP Builder", "Lead Management", "AI Lead Analysis"]
+            ["Dashboard", "ICP Builder", "Lead Management", "AI Lead Analysis", "AI Agent Interface"]
         )
         
         st.divider()
@@ -250,6 +251,8 @@ def show_main_app():
         show_lead_management()
     elif page == "AI Lead Analysis":
         show_ai_lead_analysis()
+    elif page == "AI Agent Interface":
+        show_ai_agent_interface()
 
 def show_dashboard():
     """Display dashboard page."""
@@ -315,6 +318,42 @@ def show_lead_management():
 def show_ai_lead_analysis():
     """Display AI lead analysis page."""
     render_ai_lead_analysis_page()
+
+def show_ai_agent_interface():
+    """Display AI Agent Interface page."""
+    st.header("🤖 AI Agent Interface")
+    st.markdown("Simplified AI-powered tools for ICP generation and lead analysis.")
+    
+    # Create tabs for different AI features
+    tab1, tab2, tab3 = st.tabs(["🔍 Lead Analysis", "📊 AI Insights", "⚙️ Settings"])
+    
+    with tab1:
+        render_lead_analysis_interface()
+    
+    with tab2:
+        render_ai_insights_dashboard()
+    
+    with tab3:
+        st.subheader("AI Agent Settings")
+        st.info("AI agent settings and configuration will be available here.")
+        
+        # Show current AI configuration status
+        from src.core.simple_model_manager import simple_model_manager
+        
+        health_status = simple_model_manager.health_check()
+        
+        if health_status['status'] == 'healthy':
+            st.success("✅ AI agents are healthy and ready")
+        else:
+            st.error(f"❌ AI agents are unhealthy: {health_status.get('error', 'Unknown error')}")
+        
+        # Show model information
+        st.markdown("**Available Models:**")
+        model_configs = simple_model_manager.model_configs
+        
+        for model_name, config in model_configs.items():
+            with st.expander(f"Model: {model_name}"):
+                st.json(config)
 
 
 if __name__ == "__main__":
